@@ -41,6 +41,7 @@ def _fold(text: str) -> tuple[str, list[int]]:
         for part in unicodedata.normalize("NFD", char.lower()):
             if (
                 part in _IGNORED
+                or (part == "\u0307" and folded and folded[-1] == "i")  # Turkish İ
                 or "\u064b" <= part <= "\u065f"
                 or part == "\u0670"
                 or unicodedata.category(part) == "Cf"
@@ -80,31 +81,34 @@ def _canonical(folded: str) -> str:
 
 
 _PUNCTUATION = " .!?…،,;؟\u06d4।॥。，！？¿¡"
+_COURTESY = r"lütfen|por favor|s'il te plaît|s'il vous plaît|bitte|пожалуйста"
 _POLITE = re.compile(
     _fold(
         r"(?:please|plz|can you|could you|zara|meherbani karke|براہ کرم|براہ مہربانی|ذرا"
-        r"|कृपया|ज़रा|من فضلك|لو سمحت)[,،]? +"
+        rf"|{_COURTESY}|कृपया|ज़रा|من فضلك|لو سمحت)[,،]? +"
     )[0]
 )
-_POLITE_END = re.compile(_fold(r"[,،]? +(?:please|plz|پلیز|प्लीज़|من فضلك|لو سمحت)")[0] + "$")
+_POLITE_END = re.compile(
+    _fold(rf"[,،]? +(?:{_COURTESY}|please|plz|پلیز|प्लीज़|من فضلك|لو سمحت)")[0] + "$"
+)
 
 
 _APPS = {
-    "https://www.google.com/": "Google|گوگل|गूगल|جوجل|غوغل",
+    "https://www.google.com/": "Google|гугл|谷歌|گوگل|गूगल|جوجل|غوغل",
     "https://maps.google.com/": "Google Maps|گوگل میپس|गूगल मैप्स|خرائط جوجل",
-    "chrome.exe": "Chrome|google chrome|کروم|گوگل کروم|क्रोम|क्रॉम|كروم|谷歌浏览器",
-    "https://www.youtube.com/": "YouTube|you tube|یوٹیوب|یو ٹیوب|यूट्यूब|यू ट्यूब|يوتيوب|اليوتيوب",
+    "chrome.exe": "Chrome|google chrome|хром|гугл хром|کروم|گوگل کروم|क्रोम|क्रॉम|كروم|谷歌浏览器",
+    "https://www.youtube.com/": "YouTube|you tube|ютуб|ютюб|یوٹیوب|یو ٹیوب|यूट्यूब|यू ट्यूब|يوتيوب|اليوتيوب",
     "https://web.whatsapp.com/": "WhatsApp Web|whatsapp|what's app|واٹس ایپ|व्हाट्सएप|واتساب|واٹس ایپ ویب|व्हाट्सऐप|वॉट्सऐप|واتس اب|واتس آب",
     "whatsapp:": "WhatsApp App|whatsapp desktop|whatsapp application",
     "https://mail.google.com/": "Gmail|g mail|جی میل|जीमेल|جيميل",
     "https://chatgpt.com/": "ChatGPT|chat gpt|چیٹ جی پی ٹی|चैट जीपीटी|شات جي بي تي",
     "https://chat.deepseek.com/": "DeepSeek|deep seek|ڈیپ سیک|डीपसीक|ديب سيك",
-    "notepad.exe": "Notepad|note pad|نوٹ پیڈ|नोटपैड|المفكرة|记事本",
-    "calc.exe": "Calculator|کیلکولیٹر|कैलकुलेटर|الحاسبة|الآلة الحاسبة|计算器",
+    "notepad.exe": "Notepad|not defteri|bloc de notas|bloco de notas|bloc-notes|Editor|блокнот|note pad|نوٹ پیڈ|नोटपैड|المفكرة|记事本",
+    "calc.exe": "Calculator|hesap makinesi|calculadora|calculatrice|Taschenrechner|калькулятор|کیلکولیٹر|कैलकुलेटर|الحاسبة|الآلة الحاسبة|计算器",
     "explorer.exe": "File Explorer|explorer|files|فائل ایکسپلورر|फ़ाइल एक्सप्लोरर|مستكشف الملفات|file manager",
     "vscode:": "VS Code|vscode|visual studio code|وی ایس کوڈ|वी एस कोड|في اس كود",
     "wt.exe": "Terminal|windows terminal|ٹرمینل|टर्मिनल|الطرفية",
-    "ms-settings:": "Settings|windows settings|سیٹنگز|सेटिंग्स|الإعدادات|الاعدادات|设置|setting|سیٹنگ|सेटिंग",
+    "ms-settings:": "Settings|ayarlar|ayarları|configuración|configurações|paramètres|Einstellungen|настройки|windows settings|سیٹنگز|सेटिंग्स|الإعدادات|الاعدادات|设置|setting|سیٹنگ|सेटिंग",
     "taskmgr.exe": "Task Manager|ٹاسک مینیجر|टास्क मैनेजर|مدير المهام",
 }
 _CONTROLS = {
@@ -132,6 +136,43 @@ _CONTROLS = {
     "playpause": "Play/pause|play|pause|play pause|pause karo|روکو|रुको|إيقاف مؤقت|تشغيل",
     "lock": "Lock screen|lock computer|lock pc|screen lock karo|سکرین لاک کرو|स्क्रीन लॉक करो|اقفل الشاشة|قفل الشاشة|computer lock karo|pc lock karo|laptop lock karo|اسکرین لاک کرو|کمپیوٹر لاک کرو|कंप्यूटर लॉक करो",
 }
+_LOCALIZED_CONTROLS = {
+    "volumeup": (
+        "sesi aç|sesi artır|sesi yükselt|sube el volumen|aumenta el volumen|aumente o volume"
+        "|aumenta o volume|monte le son|augmente le volume|augmente le son|lauter|mach lauter"
+        "|Lautstärke erhöhen|сделай громче|увеличь громкость|громче|调高音量|增大音量|音量调大"
+    ),
+    "volumedown": (
+        "sesi kıs|sesi kis|sesi azalt|baja el volumen|baixe o volume|abaixe o volume"
+        "|diminua o volume|diminui o volume|baisse le son|baisse le volume|leiser|mach leiser"
+        "|Lautstärke verringern|сделай тише|уменьши громкость|тише|调低音量|减小音量|音量调小"
+    ),
+    "mute": "sesi kapat|sessize al|silencia el sonido|silenciar|coupe le son|stummschalten|выключи звук|静音",
+    "alt f4": (
+        "kapat|pencereyi kapat|cierra la ventana|feche a janela|fecha a janela|ferme la fenêtre"
+        "|schließe das Fenster|schließ das Fenster|Fenster schließen|закрой окно|关闭窗口|关掉窗口"
+    ),
+    "ctrl w": "sekmeyi kapat|cierra la pestaña|feche a guia|feche a aba|ferme l'onglet|Tab schließen|schließe den Tab|закрой вкладку|关闭标签页",
+    "ctrl t": "yeni sekme|yeni sekme aç|nueva pestaña|nova guia|nova aba|nouvel onglet|neuer Tab|новая вкладка|新建标签页",
+    "down": (
+        "aşağı kaydır|desplázate hacia abajo|desplaza hacia abajo|baja la página|rola para baixo"
+        "|role para baixo|défile vers le bas|fais défiler vers le bas|descends|nach unten scrollen"
+        "|scrolle nach unten|scroll nach unten|прокрути вниз|листай вниз|向下滚动|往下滚动|下滚"
+    ),
+    "up": (
+        "yukarı kaydır|desplázate hacia arriba|desplaza hacia arriba|sube la página|rola para cima"
+        "|role para cima|défile vers le haut|fais défiler vers le haut|monte|nach oben scrollen"
+        "|scrolle nach oben|scroll nach oben|прокрути вверх|листай вверх|向上滚动|往上滚动|上滚"
+    ),
+    "f5": "yenile|actualiza|recarga la página|atualizar|atualize|actualise|aktualisieren|обнови|刷新",
+    "alt left": "geri dön|atrás|voltar|retour|zurück|назад|返回",
+    "ctrl c": "kopyala|copia|copiar|copie|kopieren|скопируй|复制",
+    "ctrl v": "yapıştır|pega|colar|cole|colle|einfügen|вставь|粘贴",
+    "win printscreen": "ekran görüntüsü al|captura de pantalla|captura de tela|capture d'écran|Bildschirmfoto|сделай скриншот|截图",
+}
+for keys, aliases in _LOCALIZED_CONTROLS.items():
+    _CONTROLS[keys] += "|" + aliases
+
 _COMMANDS: dict[str, Command] = {}
 _TEMPLATES = (
     """
@@ -140,17 +181,19 @@ _TEMPLATES = (
 {} کھولو|{} کو کھولو|{} چلاؤ|{} کو چلاؤ|{} اوپن کرو|{} ایپ کھولو
 {} खोलो|{} को खोलो|{} चलाओ|{} को चलाओ|{} ओपन करो|{} ऐप खोलो
 افتح {}|افتح تطبيق {}|افتح برنامج {}|شغل {}
-abra {}|abre {}|ouvre {}|öffne {}|打开{}|打开 {}
+{} aç|{}'u aç|{}'ı aç|{}'i aç|{}'ü aç|{}'yi aç|{}'yu aç|{}'yı aç
+abra {}|abra o {}|abra a {}|abre {}|abre el {}|abre la {}|abre o {}
+ouvre {}|ouvre la {}|ouvre les {}|ouvrez {}|öffne {}|öffne den {}|{} öffnen|starte {}
+открой {}|откройте {}|запусти {}|打开{}|打开 {}|启动{}|启动 {}|请打开{}|请打开 {}
 """.strip()
     .replace("\n", "|")
     .split("|")
 )
 for target, names in _APPS.items():
+    command = Command("open", target, names.split("|")[0])
     for alias in names.split("|"):
         for template in _TEMPLATES:
-            _COMMANDS[_fold(template.format(alias))[0]] = Command(
-                "open", target, names.split("|")[0]
-            )
+            _COMMANDS[_fold(template.format(alias))[0]] = command
 for keys, names in _CONTROLS.items():
     for alias in names.split("|"):
         _COMMANDS[_canonical(_fold(alias)[0])] = Command("control", keys, names.split("|")[0])
@@ -159,6 +202,28 @@ _YT = r"(?:you ?tube|یو ?ٹیوب|यू ?ट्यूब|يوتيوب|الي�
 _GO = r"(?:google|گوگل|गूगल|جوجل|غوغل)"
 _ON = r"(?:pe|par|per|pr|mein|main|me|پر|پہ|پے|میں|पर|पे|में)"
 _FIND = r"(?:search karo|dhundo|dhoondo|سرچ کرو|تلاش کرو|ڈھونڈو|सर्च करो|खोजो|ढूंढो)"
+# Match the provider before generic verbs so it stays out of the query.
+_PROVIDER_SEARCHES = [
+    (kind, pattern.format(site))
+    for kind, site in (("search", "google|гугле|谷歌"), ("videos", "you ?tube|ютубе|油管"))
+    for pattern in (
+        r"(?:{})'?d[ae] (.+) ara",
+        r"busca en (?:{}) (.+)",
+        r"busca (.+) en (?:{})",
+        r"(?:pesquise|pesquisa|busque) no (?:{}) (?:por )?(.+)",
+        r"(?:pesquise|pesquisa|busque) (?:por )?(.+) no (?:{})",
+        r"(?:cherche|recherche) sur (?:{}) (.+)",
+        r"(?:cherche|recherche) (.+) sur (?:{})",
+        r"suche (?:bei|auf|in) (?:{}) (?:nach )?(.+)",
+        r"suche (?:nach )?(.+) (?:bei|auf|in) (?:{})",
+        r"(?:найди|ищи) (?:в|на) (?:{}) (.+)",
+        r"(?:найди|ищи) (.+) (?:в|на) (?:{})",
+        r"(?:在|用)? *(?:{}) *搜索 *(.+)",
+    )
+]
+for site in ("google", "youtube"):
+    _COMMANDS["busca en " + site] = _COMMANDS[site]
+
 _SEARCHES = [
     (kind, re.compile(_fold(pattern)[0]))
     for kind, pattern in (
@@ -172,14 +237,23 @@ _SEARCHES = [
         ("search", rf"search (?:on )?{_GO} for (.+)"),
         ("search", rf"(?:search(?: for)?|ابحث عن) (.+) (?:on|في|على) {_GO}"),
         ("search", rf"ابحث (?:في|على) {_GO} عن (.+)"),
-        ("bare", r"(?:search(?: for)?|google|ابحث عن|busca|cherche|suche) (.+)"),
+        ("play", r"you ?tube'?da (.+) çal"),
+        ("play", r"(?:reproduce|toca|toque|joue|spiele) (.+) (?:en|no|sur|auf) you ?tube"),
+        ("play", r"включи (.+) на (?:ютубе|youtube)"),
+        ("play", r"在 *youtube *播放 *(.+)"),
+        *_PROVIDER_SEARCHES,
+        ("search", r"搜索 *(.+)"),
+        (
+            "bare",
+            r"(?:search(?: for)?|google|ابحث عن|busca|pesquise|pesquisa|cherche|suche nach|suche|найди) (.+)",
+        ),
     )
 ]
 _LABELS = {"videos": "YouTube results", "play": "YouTube", "search": "Google search"}
 # "google chrome band karo" is an instruction, not something to look up.
 _INSTRUCTION = re.compile(
     _fold(
-        rf"{_ON} .*|(?:.* )?(?:karo|kholo|chalao|barhao|jao|کرو|کھولو|چلاؤ|بڑھاؤ|جاؤ|करो|खोलो|चलाओ|बढ़ाओ|जाओ)"
+        rf"{_ON} .*|.* (?:açma|kapatma)|(?:.* )?(?:karo|kholo|chalao|barhao|jao|کرو|کھولو|چلاؤ|بڑھاؤ|جاؤ|करो|खोलो|चलाओ|बढ़ाओ|जाओ)"
     )[0]
 )
 _NEGATED = re.compile(_fold(r".* (?:mat|nahi|nahin|مت|نہ|نہیں|मत|नहीं)")[0])
@@ -199,6 +273,7 @@ _CANCEL_WORDS = (
     "stop|cancel|stop glidepilot|never mind|nevermind|ruk jao|cancel karo|rehne do"
     "|رک جاؤ|رکو|کینسل کرو|منسوخ کرو|رہنے دو|रुक जाओ|कैंसल करो|रद्द करो|रहने दो"
     "|توقف|قف|إلغاء|ألغ"
+    "|iptal|iptal et|cancela|cancelar|annule|abbrechen|отмена|отмени|取消"
 )
 _CANCEL = {_fold(word)[0] for word in _CANCEL_WORDS.split("|")}
 MAX_COMMAND = 500

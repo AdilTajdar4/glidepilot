@@ -94,6 +94,9 @@ LANGUAGES = {
     "Français": "fr-FR",
     "中文": "zh-CN",
     "Deutsch": "de-DE",
+    "Türkçe": "tr-TR",
+    "Português": "pt-BR",
+    "Русский": "ru-RU",
 }
 
 

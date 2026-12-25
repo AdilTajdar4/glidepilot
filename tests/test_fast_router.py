@@ -11,6 +11,54 @@ from tests.test_providers import FakeTransport, openai_reply
 
 
 class RouterTests(unittest.TestCase):
+    def test_global_commands(self):
+        for phrase, kind, value in [
+            ("Lütfen YouTube’da Türkçe Pop çal", "play", "Türkçe Pop"),
+            ("reproduce Jazz en YouTube, por favor", "play", "Jazz"),
+            ("Chrome aç", "open", "chrome.exe"),
+            ("YouTube aç", "open", "https://www.youtube.com/"),
+            ("SESİ KIS", "control", "volumedown"),
+            ("sesi kıs", "control", "volumedown"),
+            ("sesi aç", "control", "volumeup"),
+            ("kapat", "control", "alt f4"),
+            ("aşağı kaydır", "control", "down"),
+            ("Google’da İzmir ara", "search", "İzmir"),
+            ("abre Chrome", "open", "chrome.exe"),
+            ("abre YouTube", "open", "https://www.youtube.com/"),
+            ("busca en Google", "open", "https://www.google.com/"),
+            ("busca en Google Málaga", "search", "Málaga"),
+            ("baja el volumen", "control", "volumedown"),
+            ("cierra la ventana", "control", "alt f4"),
+            ("abra o Chrome", "open", "chrome.exe"),
+            ("aumente o volume", "control", "volumeup"),
+            ("pesquise São Paulo no YouTube", "videos", "São Paulo"),
+            ("ouvre la calculatrice", "open", "calc.exe"),
+            ("ferme la fenêtre", "control", "alt f4"),
+            ("cherche Étretat sur Google", "search", "Étretat"),
+            ("öffne den Taschenrechner", "open", "calc.exe"),
+            ("scrolle nach oben", "control", "up"),
+            ("suche auf YouTube nach Köln", "videos", "Köln"),
+            ("Открой Хром", "open", "chrome.exe"),
+            ("прокрути вниз", "control", "down"),
+            ("найди в гугле Москву", "search", "Москву"),
+            ("打开谷歌浏览器", "open", "chrome.exe"),
+            ("调低音量", "control", "volumedown"),
+            ("在YouTube搜索北京夜景", "videos", "北京夜景"),
+        ]:
+            with self.subTest(phrase=phrase):
+                command = router.route(phrase)
+                self.assertEqual((command.kind, command.value), (kind, value))
+
+    def test_global_whole_commands_only(self):
+        for phrase in (
+            "Google Chrome açma",
+            "Chrome açma",
+            "no cierres la ventana",
+            "打开计算器然后关闭窗口",
+            "открой cmd.exe",
+        ):
+            self.assertIsNone(router.route(phrase), phrase)
+
     def test_apps(self):
         for name, expected in [
             ("Chrome", "chrome.exe"),
@@ -151,7 +199,20 @@ class RouterTests(unittest.TestCase):
     def test_languages_and_presets(self):
         self.assertEqual(
             list(voice.LANGUAGES.values()),
-            ["auto", "en-US", "ur-PK", "hi-IN", "ar-SA", "es-ES", "fr-FR", "zh-CN", "de-DE"],
+            [
+                "auto",
+                "en-US",
+                "ur-PK",
+                "hi-IN",
+                "ar-SA",
+                "es-ES",
+                "fr-FR",
+                "zh-CN",
+                "de-DE",
+                "tr-TR",
+                "pt-BR",
+                "ru-RU",
+            ],
         )
         with patch.object(voice, "_model") as model:
             model.return_value.transcribe.return_value = (
