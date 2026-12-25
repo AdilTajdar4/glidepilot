@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GlidePilot — Open-source desktop agent</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#070b14;--fg:#f5f8ff;--dim:#a6b2c8;--line:#ffffff20;--panel:#101725;--blue:#80b5ff}
+.light{color-scheme:light;--bg:#f6f9ff;--fg:#101c35;--dim:#495974;--line:#142f5525;--panel:white;--blue:#175ed7}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 Arial,sans-serif}
+header,section,footer,.models{border-bottom:1px solid var(--line)}
+.wrap{width:min(1160px,90%);margin:auto}
+.flex,nav,.brand,.actions,.tabs,.bar,.models .wrap,.command,footer .wrap{display:flex;align-items:center;gap:16px}
+nav,.bar,.models .wrap,footer .wrap{justify-content:space-between}
+nav{height:80px;font-size:14px}
+.brand{font-weight:700;font-size:23px;letter-spacing:-1px;gap:9px}
+.logo{width:36px;height:36px}
+a,button{color:inherit;text-decoration:none;cursor:pointer;font:inherit}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-weight:600;padding:12px 19px;font-size:15px}
+button:hover,.btn:hover{filter:brightness(1.18);border-color:var(--blue)}
+.links{gap:34px;color:var(--dim)}
+.links a:hover,summary:hover{color:var(--blue)}
+.primary{color:white;background:linear-gradient(#448dff,#2465ed);box-shadow:0 4px 24px #2474ff33,inset 0 1px #ffffff40;border-color:#ffffff24}
+nav .btn{padding:8px 16px;font-size:14px}
+#theme{padding:9px;background:transparent}
+svg{display:block;flex:none}
+.hero{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 78% 65%,#2467ff26,transparent 56%)}
+#waves{position:absolute;width:100%;height:100%;inset:0;z-index:-1}
+.hero .wrap{display:grid;grid-template-columns:46% 50%;justify-content:space-between;align-items:center;padding:96px 0 103px}
+.label,small{font:600 12px/1.5 monospace;letter-spacing:1.5px;text-transform:uppercase;color:var(--blue)}
+.label{display:flex;align-items:center;gap:10px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#49dfb1;box-shadow:0 0 12px #39ecaa99}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(54px,5.65vw,78px);letter-spacing:-.066em;line-height:1.045;margin:22px 0}
+em{font-style:normal;background:linear-gradient(105deg,#5895ff,#91ccff 60%,#9d94ff);background-clip:text;color:transparent}
+.light em{background-image:linear-gradient(100deg,#185fe8,#5252cc)}
+p{color:var(--dim);margin:14px 0}
+.lead{font-size:19px;max-width:455px;line-height:1.58}
+.actions{margin:30px 0 18px;flex-wrap:wrap;gap:12px}
+.meta{font-size:13px;color:var(--dim)}
+.demo{color:#f4f7ff;background:#0e1525;border:1px solid #ffffff38;border-radius:21px;padding:0 13px 13px;box-shadow:0 28px 65px #02061460,0 0 60px #2c74fa24;position:relative}
+.bar{height:60px;padding:0 8px;font-size:14px;font-weight:bold}
+.bar .flex{gap:8px}
+.tabs{gap:3px;background:#070d19;padding:4px;border:1px solid #ffffff1c;border-radius:10px}
+.tabs button{padding:5px 15px;font-size:13px;background:none;border:none;color:#acbbd5;border-radius:6px}
+.tabs [aria-pressed=true]{background:#286cf6;color:white}
+.screen{position:relative;display:grid;place-items:center;height:310px;overflow:hidden;border-radius:11px;background:#244f99}
+.wall{position:absolute;inset:0;width:100%;height:100%}
+.note{position:relative;width:66%;background:#fafbff;color:#17203a;border-radius:12px;box-shadow:0 18px 35px #05114855;font-size:14px;padding-bottom:16px}
+.title{padding:9px 14px;border-bottom:1px solid #dce2ef;font-size:12px;color:#647089;display:flex;justify-content:space-between}
+.note h3{font-size:21px;letter-spacing:-.7px;margin:13px 24px 6px}
+.row{margin:0 15px;display:flex;align-items:center;gap:11px;padding:6px 9px;position:relative}
+.box{width:16px;height:16px;border:1.5px solid #91a0b8;border-radius:5px;text-align:center;line-height:15px}
+.done{color:#727c92;text-decoration:line-through}
+.done .box{background:#296bf6;border-color:#296bf6;color:white}
+.done .box:after{content:"✓"}
+#target{outline:2px solid #2976ff;background:#e4efff;border-radius:7px}
+#target.done{outline:none;background:none}
+.pointer{position:absolute;top:18px;left:19px;filter:drop-shadow(0 3px 4px #14347a66)}
+.done .pointer{left:72%}
+.caption{display:flex;align-items:center;gap:14px;padding:19px 9px 6px;font-size:15px}
+.caption small{color:#86b6ff;font-size:10px;display:block;margin-bottom:3px}
+.icon{border-radius:11px;padding:10px;background:#203968;color:#88bcff}
+.models .wrap{padding:36px 0;flex-wrap:wrap;gap:24px}
+.models b{font-size:21px;letter-spacing:-.8px;display:flex;align-items:center;gap:9px}
+.models i{font:27px monospace;color:var(--blue)}
+.models small{color:var(--dim)}
+section.wrap,footer .wrap{padding:76px 0}
+h2{font-size:clamp(32px,4vw,50px);line-height:1.1;letter-spacing:-.05em;margin:14px 0 24px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:48px}
+article{min-width:0}
+code{overflow-wrap:anywhere;color:var(--blue);font-size:14px}
+.command{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px;justify-content:space-between;margin:14px 0}
+.command button{padding:7px 12px}
+#install{display:grid;grid-template-columns:36% 60%;justify-content:space-between}
+#install h2{max-width:360px}
+.flow{display:flex;gap:12px;align-items:center;justify-content:center;margin:32px 0}
+.flow b{flex:1;text-align:center;background:var(--panel);border:1px solid var(--line);padding:22px 6px;border-radius:12px}
+.flow svg{color:var(--blue)}
+details{border-top:1px solid var(--line);padding:19px 0}
+summary{cursor:pointer;font-weight:bold}
+footer .wrap{flex-wrap:wrap;padding:36px 0;color:var(--dim);font-size:14px}
+@media(max-width:960px){
+.links{display:none}.hero .wrap,.grid,#install{grid-template-columns:100%;gap:36px}.hero .wrap{max-width:600px;padding:62px 0}.lead{max-width:none}.models .wrap{justify-content:center}.models small{width:100%;text-align:center}.flow{flex-direction:column}.flow b{width:100%;padding:12px}.flow svg{transform:rotate(90deg)}}
+@media(max-width:550px){
+nav{height:66px}.brand{font-size:19px;gap:4px}.logo{width:29px}.flex,nav{gap:8px}nav .btn{padding:7px 11px;font-size:13px}
+h1{font-size:12vw}.lead{font-size:17px}.actions .btn{font-size:14px;padding:12px}.demo{padding:0 8px 9px}.note{width:84%;font-size:12px}.note h3{font-size:18px}.bar{height:52px;font-size:12px;padding:0 3px}.tabs button{padding:5px 11px}.caption{font-size:13px;padding:14px 4px 5px;gap:9px}.screen{height:258px}.models b{font-size:17px}.models .wrap{gap:12px 20px}section.wrap{padding:52px 0}.command{flex-wrap:wrap}.command code{width:100%}}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="mark" viewBox="0 0 40 40"><path fill="#438aff" d="M1 15 39 2 23 39l-5-15L34 7 13 20Z"/><path fill="#90caff" d="m13 20 21-13-16 17-7 8Z"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</defs></svg>
+<header><nav class="wrap">
+<a href="#home" class="brand"><svg class="logo"><use href="#mark"/></svg>GlidePilot</a>
+<div class="links flex"><a href="#demo">Demo</a><a href="#remote">Phone remote</a><a href="#safety">Safety</a><a href="#architecture">How it works</a><a href="#faq">FAQ</a></div>
+<div class="flex"><button id="theme" aria-label="Toggle light and dark theme"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg></button><a class="primary btn" href="#install">Get started <svg width="16" height="16"><use href="#arrow"/></svg></a></div>
+</nav></header>
+<main id="home">
+<section class="hero">
+<svg id="waves" viewBox="0 0 1440 640" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="ink"><stop stop-color="#348fff" stop-opacity=".08"/><stop offset=".5" stop-color="#2e82ff"/><stop offset="1" stop-color="#8983ff"/></linearGradient></defs></svg>
+<div class="wrap"><div>
+<div class="label"><span class="dot"></span>Open-source desktop agent</div>
+<h1>Your desktop,<br><em>on your terms.</em></h1>
+<p class="lead">Describe a task in plain English. GlidePilot sees your screen and guides you step by step, or takes the mouse and keyboard to do it for you.</p>
+<div class="actions"><a class="btn primary" href="#install"><svg width="17" height="17" fill="currentColor"><path d="M0 0h8v8H0zm9 0h8v8H9zM0 9h8v8H0zm9 0h8v8H9z"/></svg>Get started</a><a class="btn" href="#architecture">How it works <svg width="17" height="17"><use href="#arrow"/></svg></a></div>
+<div class="meta">Free &amp; open source　·　MIT license　·　Beta</div>
+</div>
+<div id="demo" class="demo">
+<div class="bar"><div class="flex"><svg width="23" height="23"><use href="#mark"/></svg>Interactive demo</div><div class="tabs"><button aria-pressed="true" id="guide">Guide</button><button aria-pressed="false" id="act">Act</button></div></div>
+<div class="screen">
+<svg class="wall" viewBox="0 0 560 310" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#2048c6"/><stop offset=".38" stop-color="#78afff"/><stop offset=".62" stop-color="#ffcfba"/></linearGradient><linearGradient id="ridge" x2=".4" y2="1"><stop stop-color="#4c86ff"/><stop offset="1" stop-color="#0d247d"/></linearGradient></defs>
+<path fill="url(#sky)" d="M0 0h560v310H0z"/><circle cx="475" cy="83" r="30" fill="#fff4de"/>
+<path fill="#8795ea" d="M0 157 70 97l35 24 58-25 193 61 85-31 41 5 78-48v227H0"/>
+<path fill="#526fd6" d="M0 93 100 160 240 212 423 181 560 119V310H0"/>
+<path fill="url(#ridge)" d="M0 137Q130 170 201 237Q350 260 560 151V310H0"/>
+<path fill="#193daa" d="M0 192Q95 205 200 271Q333 275 560 186V310H0"/>
+<path fill="#0b206f" d="M0 232Q180 292 334 288L560 218V310H0"/>
+<path fill="#091855" d="M0 310Q390 300 560 241V310Z"/>
+</svg>
+<div class="note"><div class="title"><span>●　●　●</span>Notes<span>···</span></div>
+<h3>Weekend packing list</h3>
+<div class="row done"><span class="box"></span>Passport</div>
+<div class="row" id="target"><span class="box"></span>Phone charger<svg class="pointer" width="28" height="32" viewBox="0 0 28 32"><path fill="#246cff" stroke="white" stroke-width="2" d="M2 2 25 18 15 19 10 29Z"/></svg></div>
+<div class="row"><span class="box"></span>Headphones</div>
+</div></div>
+<div class="caption" aria-live="polite"><div class="icon"><svg width="21" height="21"><use href="#mark"/></svg></div><div><small id="mode">Guide mode · You click</small><div id="hint">Click the box next to “Phone charger”.</div></div></div>
+</div></div></section>
+<div class="models"><div class="wrap"><small>Bring your own model</small><b><i>◎</i>Ollama</b><b><i>✦</i>Gemini</b><b><i>⇄</i>OpenRouter</b><b><i>✳</i>Claude</b><b><i>◈</i>OpenAI</b></div></div>
+<section class="wrap" id="install"><div><small>01 / Quickstart</small><h2>30 seconds to start setup.</h2><p>Windows · Python 3.10+ · Ollama</p></div>
+<article><h3>Open PowerShell in the extracted project folder.</h3>
+<p>Install Python and Ollama first, then open a fresh terminal. Review the installer before running it.</p>
+<div class="command"><code>powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1</code><button>Copy</button></div>
+<p>The policy override applies to this process. Allow extra time for packages and a multi-GB model download. Launch the desktop shortcut and try Guide first.</p>
+<details><summary>macOS &amp; Linux (X11)</summary><p>From the project directory with Python 3.10+ and a vision model configured, run</p><pre><code>python3 -m venv .venv
+. .venv/bin/activate
+pip install ".[desktop]"
+glidepilot doctor
+glidepilot serve</code></pre><p>On macOS, grant Screen Recording and Accessibility permissions. On Linux, use X11 with Tk, xdotool and xclip.</p></details></article></section>
+<section class="wrap grid"><article id="remote"><small>02 / Phone remote</small><h2>Control your PC from your phone.</h2><p>On Windows, run this from the project folder in PowerShell. On macOS or Linux, use <code>glidepilot serve --lan</code> in the activated environment.</p>
+<div class="command"><code>.\scripts\start-glidepilot.bat --lan</code><button>Copy</button></div>
+<p>Open the printed address in your iOS or Android browser and enter the six-digit PIN. Watch the desktop, approve steps or tap Stop. Control stays on the Windows, macOS or Linux PC. Mobile apps are outside its reach.</p><p>Use trusted Wi-Fi. Without TLS the connection is unencrypted.</p></article>
+<article id="safety"><small>03 / Safety</small><h2>Take back control.</h2>
+<h3>Panic stop</h3><p>During Act, press Esc twice, move the mouse decisively or push it into a screen corner. You can also tap Stop in the web interface. Stopping cannot undo completed actions.</p>
+<h3>Approval checks</h3><p>Act pauses when it detects sensitive steps like deleting a file, sending a message or entering a command. Unanswered approvals expire. Runs default to 40 steps.</p>
+<h3>Stay nearby</h3><p>Models can misread labels and miss risks. Guide highlights the next step and leaves input to you.</p></article></section>
+<section class="wrap" id="architecture"><small>04 / Architecture</small><h2>One screen, one step at a time.</h2>
+<div class="flow"><b>Screen capture</b><svg width="24" height="24"><use href="#arrow"/></svg><b>Vision model</b><svg width="24" height="24"><use href="#arrow"/></svg><b>Action validation</b><svg width="24" height="24"><use href="#arrow"/></svg><b>Safety policy</b><svg width="24" height="24"><use href="#arrow"/></svg><b>Guide or Act</b></div>
+<p>The desktop agent sends a screenshot to your selected model, checks its proposed action, then shows a hint or performs an allowed step. The next screenshot starts the cycle again.</p></section>
+<section class="wrap" id="faq"><small>05 / FAQ</small><h2>Common questions</h2>
+<details><summary>Is GlidePilot free?</summary><p>Yes. Run a local vision model through Ollama without API fees. Gemini, OpenRouter, Claude and OpenAI require compatible vision models and may charge for usage.</p></details>
+<details id="privacy"><summary>Where do my screenshots and tasks go?</summary><p>This demo is simulated and has no access to your desktop. In GlidePilot, cloud models receive screenshots and task context. Use local inference and keep LAN mode off for private work. Local session logs in <code>~/.glidepilot/sessions</code> can contain your task text. Keep secrets out of prompts.</p></details>
+<details><summary>Can it work unattended?</summary><p>Supervise every run. A misleading page or an incorrect prediction can cause real clicks. Start with a low-risk task in Guide.</p></details>
+<details><summary>Where is the source code?</summary><div class="command"><code>https://github.com/AdilTajdar4/glidepilot</code><button>Copy</button></div></details>
+</section></main>
+<footer><div class="wrap"><a href="#home" class="brand"><svg class="logo"><use href="#mark"/></svg>GlidePilot</a><a href="#privacy">Privacy</a><span>MIT License © 2026 Adil Tajdar</span></div></footer>
+<script>
+const byId=id=>document.getElementById(id);
+for(let i=0;i<62;i++){
+ const line=document.createElementNS('http://www.w3.org/2000/svg','path');
+ line.setAttribute('d',`M0 ${508+i*3} C540 ${430+i*6} 570 ${880-i*8} 960 ${459+i*2} S1280 ${200+i*6} 1480 ${60+i*5}`);
+ line.setAttribute('fill','none');line.setAttribute('stroke','url(#ink)');line.setAttribute('opacity',.13+.19*Math.sin(i/20));byId('waves').append(line)
+}
+byId('theme').onclick=()=>document.documentElement.classList.toggle('light');
+for(const id of ['guide','act'])byId(id).onclick=()=>{
+ const act=id==='act';
+ byId('target').classList.toggle('done',act);
+ byId('act').setAttribute('aria-pressed',act);byId('guide').setAttribute('aria-pressed',!act);
+ byId('mode').textContent=act?'Act mode · GlidePilot clicks':'Guide mode · You click';
+ byId('hint').textContent=act?'Checked “Phone charger” for you.':'Click the box next to “Phone charger”.';
+};
+document.querySelectorAll('.command button').forEach(button=>button.onclick=async()=>{
+ const code=button.previousElementSibling;
+ try{await navigator.clipboard.writeText(code.textContent);button.textContent='Copied'}
+ catch{const r=document.createRange();r.selectNodeContents(code);getSelection().removeAllRanges();getSelection().addRange(r);button.textContent='Selected'}
+ setTimeout(()=>button.textContent='Copy',2000)
+});
+document.querySelector('footer a[href="#privacy"]').onclick=()=>byId('privacy').open=true;
+</script>
+</html>

@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GlidePilot">
+<meta name="color-scheme" content="light dark">
+<title>GlidePilot</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 19 30 7 18 27l-4-7z' fill='%2317658f'/%3E%3C/svg%3E">
+<style>
+:root {
+  --sky: #dfe9ef;
+  --cloud: #f7fafb;
+  --ink: #0f2a3d;
+  --haze: #4d6675;
+  --line: #b9cad4;
+  --horizon: #17658f;
+  --marker: #ffb000;
+  --marker-ink: #2a1c00;
+  --stop: #c8102e;
+  --dock: #0f2a3d;
+  --dock-ink: #f3f8fa;
+  --dock-field: #1d3d53;
+  font: 1rem/1.45 "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sky: #0b1f2d; --cloud: #132d3f; --ink: #e8f1f5; --haze: #9db4c1;
+    --line: #2d4a5d; --horizon: #7cc3e8; --dock: #05131d; --dock-field: #17334a;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html { background: var(--sky); color: var(--ink); }
+body { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; }
+button, textarea, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; touch-action: manipulation; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid var(--marker); outline-offset: 2px; }
+
+header {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 1rem;
+  padding: max(.7rem, env(safe-area-inset-top)) 1rem .6rem;
+}
+header h1 { font-size: 1.05rem; font-weight: 700; letter-spacing: -.01em; }
+header p { font-size: .8rem; color: var(--haze); text-align: right; overflow-wrap: anywhere; }
+
+main { width: 100%; max-width: 90rem; margin: 0 auto; padding-bottom: 1.5rem; }
+.screen { position: relative; background: var(--dock); min-height: 8rem; overflow: hidden; }
+.screen img { display: block; width: 100%; height: auto; }
+.screen p { position: absolute; inset: 0; display: grid; place-items: center; padding: 1rem; color: var(--dock-ink); text-align: center; }
+.target { position: absolute; border: 4px solid var(--marker); box-shadow: 0 0 0 2px var(--marker-ink), inset 0 0 0 2px var(--marker-ink); pointer-events: none; }
+.target.point { width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; }
+
+.now { padding: 1rem 1rem .25rem; }
+.now h2 { font-size: 1.5rem; line-height: 1.2; font-weight: 600; letter-spacing: -.015em; overflow-wrap: anywhere; text-wrap: balance; }
+.now p { margin-top: .35rem; color: var(--haze); overflow-wrap: anywhere; max-width: 65ch; }
+
+.request { margin: 1rem; padding: 1rem; background: var(--marker); color: var(--marker-ink); border-radius: 6px; }
+.request h2 { font-size: 1.25rem; line-height: 1.25; overflow-wrap: anywhere; }
+.request p { margin-top: .4rem; overflow-wrap: anywhere; }
+.request textarea { width: 100%; margin-top: .75rem; padding: .7rem; background: #fff; color: #111; border: 0; border-radius: 4px; }
+.choices { display: flex; gap: .75rem; margin-top: 1rem; }
+.choices button { flex: 1; min-height: 3.25rem; padding: .5rem 1rem; font-weight: 700; border-radius: 4px; }
+.choices .quiet { background: transparent; box-shadow: inset 0 0 0 2px var(--marker-ink); }
+.choices .firm { background: var(--marker-ink); color: #fff; }
+
+.steps { list-style: none; padding: 1rem 1rem 0; }
+.steps li { display: grid; grid-template-columns: 2rem 1fr auto; gap: .25rem .5rem; padding: .6rem 0; border-top: 1px solid var(--line); }
+.steps .number { color: var(--haze); font-variant-numeric: tabular-nums; }
+.steps .what { overflow-wrap: anywhere; min-width: 0; }
+.steps .outcome { font-size: .85rem; color: var(--haze); }
+.steps .bad { color: var(--stop); font-weight: 600; }
+.steps .note { grid-column: 2 / -1; font-size: .85rem; color: var(--haze); overflow-wrap: anywhere; }
+@media (prefers-color-scheme: dark) { .steps .bad { color: #ff8b98; } }
+
+.phone { margin: 1rem; font-size: .95rem; }
+.phone summary { cursor: pointer; color: var(--horizon); font-weight: 600; min-height: 2rem; }
+.phone strong { font-size: 2rem; letter-spacing: .12em; font-variant-numeric: tabular-nums; display: block; }
+
+.dock { position: sticky; bottom: 0; background: var(--dock); color: var(--dock-ink); }
+.composer { max-width: 60rem; margin: 0 auto; padding: .8rem 1rem max(.8rem, env(safe-area-inset-bottom)); display: grid; gap: .7rem; }
+.composer .field { display: flex; gap: .5rem; align-items: stretch; }
+.composer textarea { flex: 1; min-width: 0; resize: none; padding: .75rem; background: var(--dock-field); color: var(--dock-ink); border: 0; border-radius: 4px; }
+.composer textarea::placeholder { color: #a9c0cd; opacity: 1; }
+.composer .mic { width: 3.25rem; background: var(--dock-field); border-radius: 4px; display: grid; place-items: center; }
+.composer .mic[aria-pressed=true] { background: var(--marker); color: var(--marker-ink); }
+.composer .row { display: flex; gap: .75rem; }
+.modes { display: flex; border: 0; padding: 0; background: var(--dock-field); border-radius: 4px; }
+.modes label { position: relative; display: grid; place-items: center; min-height: 3rem; padding: 0 1rem; cursor: pointer; border-radius: 4px; }
+.modes input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.modes label:has(input:checked) { background: var(--dock-ink); color: #0f2a3d; font-weight: 700; }
+.modes label:has(input:focus-visible) { outline: 3px solid var(--marker); outline-offset: 2px; }
+.start { flex: 1; min-height: 3rem; background: #2f8fc4; color: #041018; font-weight: 700; border-radius: 4px; }
+.hint { font-size: .85rem; color: #b9ced9; }
+.stop { display: block; width: 100%; padding: 1.4rem 1rem max(1.4rem, env(safe-area-inset-bottom)); background: var(--stop); color: #fff; font-size: 2rem; line-height: 1; font-weight: 800; letter-spacing: -.01em; }
+.stop:active { background: #8f0b20; }
+.stop:focus-visible { outline-offset: -6px; }
+
+.pair { width: min(24rem, 100%); margin: 0 auto; padding: 12vh 1.25rem 2rem; grid-row: 2; }
+.pair h2 { font-size: 1.75rem; line-height: 1.15; letter-spacing: -.02em; }
+.pair p { margin-top: .6rem; color: var(--haze); }
+.pair input { width: 100%; margin-top: 1.5rem; padding: .7rem; font-size: 2rem; letter-spacing: .3em; text-align: center; font-variant-numeric: tabular-nums; background: var(--cloud); border: 2px solid var(--line); border-radius: 4px; }
+.pair button { width: 100%; margin-top: .75rem; min-height: 3.25rem; background: var(--dock); color: var(--dock-ink); font-weight: 700; border-radius: 4px; }
+.pair .problem, .hint.problem { color: var(--stop); font-weight: 600; }
+.hint.problem { color: #ffb3bc; }
+
+@media (min-width: 62rem) {
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 24rem; align-content: start; }
+  .screen { grid-row: 1 / span 20; margin-left: 1rem; align-self: start; }
+  .request, .phone { margin-top: .75rem; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>GlidePilot</h1>
+  <p id="model"></p>
+</header>
+
+<form class="pair" id="pair" hidden>
+  <h2>Connect this device</h2>
+  <p id="pair-text">Enter the 6-digit PIN shown on your computer.</p>
+  <input id="pin" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required aria-label="6-digit PIN">
+  <button>Connect</button>
+  <p class="problem" id="pair-problem" role="alert"></p>
+</form>
+
+<main id="app" hidden>
+  <section class="screen" aria-label="Live view of your computer">
+    <img id="screen" alt="Your computer's screen" hidden>
+    <p id="screen-text">Loading the screen</p>
+    <div class="target" id="target" hidden></div>
+  </section>
+  <section class="now" aria-live="polite">
+    <h2 id="now">Ready</h2>
+    <p id="why"></p>
+  </section>
+  <section class="request" id="request" role="alertdialog" aria-labelledby="request-title" hidden>
+    <h2 id="request-title"></h2>
+    <p id="request-text"></p>
+    <textarea id="answer" rows="2" aria-label="Your answer" hidden></textarea>
+    <div class="choices">
+      <button class="quiet" id="refuse" type="button">Deny</button>
+      <button class="firm" id="accept" type="button">Approve</button>
+    </div>
+  </section>
+  <details class="phone" id="phone" hidden>
+    <summary>Use your phone as a remote</summary>
+    <p>On the same Wi-Fi, open <b id="phone-url"></b> and enter this PIN:</p>
+    <strong id="phone-pin"></strong>
+  </details>
+  <ol class="steps" id="steps" aria-label="Steps"></ol>
+</main>
+
+<div class="dock" id="dock" hidden>
+  <form class="composer" id="composer">
+    <div class="field">
+      <textarea id="task" rows="2" maxlength="4000" placeholder="Open Notepad and write a packing list" aria-label="What should GlidePilot do?" enterkeyhint="go"></textarea>
+      <button class="mic" id="mic" type="button" aria-label="Speak the task" aria-pressed="false" hidden>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+    </div>
+    <div class="row">
+      <fieldset class="modes" aria-label="Mode">
+        <label><input type="radio" name="mode" value="act" checked>Act</label>
+        <label><input type="radio" name="mode" value="guide">Guide</label>
+      </fieldset>
+      <button class="start" id="start">Start</button>
+    </div>
+    <p class="hint" id="hint" role="status"></p>
+  </form>
+  <button class="stop" id="stop" type="button" hidden>Stop</button>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const KEY = "glidepilot-token";
+const MODE_HINTS = {
+  act: "Act uses your mouse and keyboard, and asks before sensitive steps.",
+  guide: "Guide never clicks. It highlights each step for you to do.",
+};
+const RESULTS = {
+  done: "Done", failed: "Could not finish", denied: "Stopped after you refused",
+  stopped: "Stopped", takeover: "You took over", budget: "Step limit reached",
+  stuck: "Stuck", error: "Something went wrong",
+};
+const OUTCOMES = {
+  pending: "", done: "Done", shown: "Shown", approved: "Approved", refused: "Denied",
+  failed: "Failed", skipped: "Skipped", asked: "Question",
+};
+let token = null;
+let state = null;
+let generation = 0;   // invalidates loops that belong to an old connection
+let shownRequest = null;
+
+const store = {
+  get() { try { return localStorage.getItem(KEY); } catch { return null; } },
+  set(value) { try { value ? localStorage.setItem(KEY, value) : localStorage.removeItem(KEY); } catch { /* private mode */ } },
+};
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+class ApiError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+async function api(path, body) {
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const options = { headers, cache: "no-store" };
+  if (body !== undefined) {
+    options.method = "POST";
+    headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(path, options);
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new ApiError(response.status, data.error || `The computer replied with error ${response.status}.`);
+  }
+  return response;
+}
+
+/* Connection */
+
+function showPairing(message = "") {
+  generation += 1;
+  token = null;
+  store.set(null);
+  $("app").hidden = $("dock").hidden = true;
+  $("pair").hidden = false;
+  $("pair-problem").textContent = message;
+  $("model").textContent = "";
+  fetch("/api/health").then((r) => r.json()).then((health) => {
+    if (health.pairing) return;
+    $("pair-text").textContent = "Open the link that GlidePilot printed when it started. To use a phone, start it with: glidepilot serve --lan";
+    $("pin").hidden = $("pair").querySelector("button").hidden = true;
+  }).catch(() => { $("pair-problem").textContent = "Your computer cannot be reached."; });
+}
+
+function connect() {
+  generation += 1;
+  $("pair").hidden = true;
+  $("app").hidden = $("dock").hidden = false;
+  followState(generation);
+  followScreen(generation);
+}
+
+$("pair").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("pair-problem").textContent = "";
+  try {
+    token = (await (await api("/api/pair", { pin: $("pin").value })).json()).token;
+    store.set(token);
+    $("pin").value = "";
+    connect();
+  } catch (error) {
+    $("pin").select();
+    $("pair-problem").textContent = error instanceof ApiError ? error.message : "Your computer cannot be reached.";
+  }
+});
+
+async function followState(mine) {
+  let version = -1;
+  while (mine === generation) {
+    try {
+      const wait = version < 0 ? 0 : 20;
+      const next = await (await api(`/api/state?since=${version}&wait=${wait}`)).json();
+      if (mine !== generation) return;
+      version = next.version;
+      state = next;
+      render();
+    } catch (error) {
+      if (mine !== generation) return;
+      if (error.status === 401) return showPairing(store.get() ? "GlidePilot was restarted. Connect again." : "");
+      $("now").textContent = "Connection lost";
+      $("why").textContent = "Trying again. If a task is running, press Esc twice on the computer to stop it.";
+      version = -1;
+      await pause(1500);
+    }
+  }
+}
+
+async function followScreen(mine) {
+  let current = null;
+  while (mine === generation) {
+    if (document.hidden) { await pause(500); continue; }
+    try {
+      const url = URL.createObjectURL(await (await api("/api/screen")).blob());
+      if (mine !== generation) return URL.revokeObjectURL(url);
+      const image = $("screen");
+      image.src = url;
+      await image.decode().catch(() => {});
+      image.hidden = false;
+      $("screen-text").hidden = true;
+      if (current) URL.revokeObjectURL(current);
+      current = url;
+    } catch (error) {
+      $("screen-text").hidden = false;
+      $("screen-text").textContent = error instanceof ApiError ? error.message : "No picture right now";
+      await pause(2000);
+    }
+    await pause(state && state.running ? 600 : 1500);
+  }
+}
+
+/* Rendering */
+
+function render() {
+  const { running, pending, result, steps } = state;
+  const last = steps[steps.length - 1];
+  $("model").textContent = `${state.model} ${state.local_model ? "on this computer" : `through ${state.provider}`}`;
+  $("composer").hidden = running;
+  $("stop").hidden = !running;
+  $("stop").textContent = state.phase === "stopping" ? "Stopping" : "Stop";
+
+  let now = "Ready";
+  let why = "Type or say what you want done.";
+  if (running) {
+    why = state.task;
+    if (pending) now = { approval: "Waiting for your approval", question: "Waiting for your answer", guide: "Your turn" }[pending.kind];
+    else if (state.phase === "starting") now = "Starting. Let go of the mouse";
+    else if (state.phase === "stopping") now = "Stopping";
+    else if (state.phase === "thinking" || !last) now = "Looking at the screen";
+    else { now = last.description; why = last.reason || why; }
+  } else if (result) {
+    now = RESULTS[result.status] || result.status;
+    why = result.message;
+  }
+  $("now").textContent = now;
+  $("why").textContent = why;
+
+  renderTarget(running && (pending ? pending.step : state.phase === "acting" ? last : null));
+  renderRequest(pending);
+  renderSteps(steps);
+
+  $("phone").hidden = !state.pairing;
+  if (state.pairing) {
+    $("phone-url").textContent = state.pairing.url;
+    $("phone-pin").textContent = state.pairing.pin;
+  }
+}
+
+function renderTarget(step) {
+  const mark = $("target");
+  const action = step && step.action;
+  mark.hidden = !action || action.x === undefined;
+  if (mark.hidden) return;
+  const [left, top, right, bottom] = action.box || [action.x, action.y, action.x, action.y];
+  mark.classList.toggle("point", !action.box);
+  mark.style.left = `${left / 10}%`;
+  mark.style.top = `${top / 10}%`;
+  mark.style.width = action.box ? `${(right - left) / 10}%` : "";
+  mark.style.height = action.box ? `${(bottom - top) / 10}%` : "";
+}
+
+function renderRequest(pending) {
+  $("request").hidden = !pending;
+  if (!pending) { shownRequest = null; return; }
+  if (shownRequest === pending.id) return;   // do not disturb an answer being typed
+  shownRequest = pending.id;
+  const question = pending.kind === "question";
+  const guide = pending.kind === "guide";
+  $("request-title").textContent = question ? pending.question : guide ? (pending.step.reason || pending.step.description) : `${pending.step.description}?`;
+  $("request-text").textContent = question ? "" : guide
+    ? [pending.step.description + ".", pending.step.warning].filter(Boolean).join(" ")
+    : [pending.step.warning, pending.step.reason].filter(Boolean).join(" ");
+  $("answer").hidden = !question;
+  $("answer").value = "";
+  $("refuse").hidden = question || guide;
+  $("accept").textContent = question ? "Send answer" : guide ? "I did it, next step" : "Approve";
+  $("refuse").disabled = $("accept").disabled = false;
+  $("request").scrollIntoView({ block: "nearest" });
+  if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(120);
+}
+
+function renderSteps(steps) {
+  $("steps").replaceChildren(...steps.slice().reverse().map((step) => {
+    const item = document.createElement("li");
+    const add = (name, text) => {
+      const node = document.createElement("span");
+      node.className = name;
+      node.textContent = text;
+      item.append(node);
+    };
+    add("number", step.number);
+    add("what", step.description);
+    add(["failed", "refused"].includes(step.outcome) ? "outcome bad" : "outcome", OUTCOMES[step.outcome] || "");
+    if (step.note) add("note", step.note);
+    return item;
+  }));
+}
+
+/* Commands */
+
+function hint(text, problem = false) {
+  $("hint").textContent = text;
+  $("hint").classList.toggle("problem", problem);
+}
+
+async function send(path, body) {
+  try {
+    await api(path, body);
+    return true;
+  } catch (error) {
+    if (error.status === 401) showPairing("Connect this device again.");
+    else hint(error instanceof ApiError ? error.message : "Your computer cannot be reached.", true);
+    return false;
+  }
+}
+
+const mode = () => document.querySelector("input[name=mode]:checked").value;
+const modeHint = () => hint(MODE_HINTS[mode()]);
+document.querySelectorAll("input[name=mode]").forEach((input) => input.addEventListener("change", modeHint));
+
+$("composer").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (recognition) recognition.stop();
+  const task = $("task").value.trim();
+  if (!task) { hint("Say what you want done first.", true); $("task").focus(); return; }
+  $("start").disabled = true;
+  if (await send("/api/task", { task, mode: mode() })) { $("task").value = ""; $("task").blur(); modeHint(); }
+  $("start").disabled = false;
+});
+$("task").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    $("composer").requestSubmit();
+  }
+});
+
+$("stop").addEventListener("click", async () => {
+  $("stop").textContent = "Stopping";
+  if (!await send("/api/stop", {})) {
+    $("stop").textContent = "Stop";
+    $("why").textContent = "Stop did not get through. Press Esc twice on the computer.";
+  }
+});
+
+async function respond(accepted) {
+  const pending = state && state.pending;
+  if (!pending || pending.id !== shownRequest) return;
+  $("refuse").disabled = $("accept").disabled = true;
+  let sent;
+  if (pending.kind === "approval") sent = await send("/api/approve", { id: pending.id, approve: accepted });
+  else if (pending.kind === "question") sent = await send("/api/answer", { id: pending.id, text: $("answer").value });
+  else sent = await send("/api/next", { id: pending.id });
+  if (!sent) $("refuse").disabled = $("accept").disabled = false;
+}
+$("accept").addEventListener("click", () => respond(true));
+$("refuse").addEventListener("click", () => respond(false));
+
+/* Voice. Browsers only allow the microphone on https or on this computer itself. */
+
+let recognition = null;
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (Recognition && window.isSecureContext) {
+  $("mic").hidden = false;
+  $("mic").addEventListener("click", () => {
+    if (recognition) { recognition.stop(); return; }
+    const session = new Recognition();
+    const before = $("task").value.trim();
+    session.lang = navigator.language || "en-US";
+    session.interimResults = true;
+    session.onresult = (event) => {
+      const heard = Array.from(event.results, (r) => r[0].transcript).join("");
+      $("task").value = [before, heard.trim()].filter(Boolean).join(" ");
+    };
+    session.onerror = (event) => {
+      if (event.error === "no-speech" || event.error === "aborted") return;
+      hint(event.error === "not-allowed" ? "Allow the microphone for this page, then try again." : "Speech recognition is not available. Use your keyboard's microphone key.", true);
+    };
+    session.onend = () => { recognition = null; $("mic").setAttribute("aria-pressed", "false"); };
+    recognition = session;
+    $("mic").setAttribute("aria-pressed", "true");
+    hint("Listening");
+    try { session.start(); } catch { session.onend(); }
+  });
+} else {
+  MODE_HINTS.act += " To speak, use your keyboard's microphone key.";
+}
+
+/* Start */
+
+const match = location.hash.match(/token=([\w-]+)/);
+if (match) {
+  store.set(match[1]);
+  history.replaceState(null, "", location.pathname);
+}
+token = match ? match[1] : store.get();
+modeHint();
+if (token) connect(); else showPairing();
+</script>
+</body>
+</html>
