@@ -6,6 +6,8 @@ relies on the browser's own speech recognition.
 
 from __future__ import annotations
 
+import threading
+from contextlib import suppress
 from functools import lru_cache
 from typing import Any
 
@@ -44,8 +46,21 @@ def record() -> Any:
     return numpy.concatenate(chunks)
 
 
-@lru_cache(maxsize=1)
+_loading = threading.Lock()
+
+
 def _model(model_name: str) -> Any:
+    with _loading:  # a warm-up and a transcription must share one copy
+        return _load(model_name)
+
+
+def _warm_up() -> None:
+    with suppress(Exception):  # transcribe() meets the same problem and reports it
+        _model("base")
+
+
+@lru_cache(maxsize=1)
+def _load(model_name: str) -> Any:
     """Speech to text with faster-whisper. The first use downloads the model."""
     try:
         from faster_whisper import WhisperModel
@@ -91,6 +106,8 @@ def listen_once(language, cancel, emit):
     quiet = 0
     with sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32") as stream:
         emit("ready")
+        # Load while the user speaks, so the first command does not wait for it afterwards.
+        threading.Thread(target=_warm_up, name="glidepilot-whisper", daemon=True).start()
         for index in range(200):
             if cancel.is_set():
                 return

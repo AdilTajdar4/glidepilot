@@ -210,3 +210,109 @@ class RouterTests(unittest.TestCase):
             self.assertEqual(c.pending, {"kind": "plan", "question": "First, open Settings."})
             c.stop()
             self.assertFalse(c.busy)
+
+
+class SpokenVariantTests(unittest.TestCase):
+    def test_aliases_are_unambiguous(self):
+        for table in (router._APPS, router._CONTROLS):
+            for target, names in table.items():
+                for alias in names.split("|"):
+                    with self.subTest(alias=alias):
+                        self.assertEqual(router.route(alias).value, target)
+
+    def test_spelling_politeness_and_punctuation(self):
+        for phrase, expected in [
+            ("Please, open Chrome.", "chrome.exe"),
+            ("open the calculator, please", "calc.exe"),
+            ("Chrome, kholo.", "chrome.exe"),
+            ("zara chrome ko khol dein", "chrome.exe"),
+            ("google kholo", "https://www.google.com/"),
+            ("awaaz kam kar do", "volumedown"),
+            ("volume barha do", "volumeup"),
+            ("refresh the page", "f5"),
+            ("\u200fکروم کھول دیں\u06d4", "chrome.exe"),
+            ("كروم کھولو", "chrome.exe"),
+            ("آواز بڑھاو", "volumeup"),
+            ("آواز کم کر دیں", "volumedown"),
+            ("आवाज़ बढ़ाओ", "volumeup"),
+            ("आवाज\u093c बंद कर दो", "mute"),
+            ("टैब बंद करें", "ctrl w"),
+            ("اِفتح تطبيق الحاسبة", "calc.exe"),
+            ("افتح الاعدادات", "ms-settings:"),
+            ("打开 Chrome。", "chrome.exe"),
+        ]:
+            with self.subTest(phrase=phrase):
+                command = router.route(phrase)
+                self.assertIsNotNone(command)
+                self.assertEqual(command.value, expected)
+
+    def test_queries_keep_their_spelling(self):
+        for phrase, kind, query in [
+            ("search for résumé tips, please", "search", "résumé tips"),
+            ("search aawaaz lyrics", "search", "aawaaz lyrics"),
+            ("search قهوةٌ", "search", "قهوةٌ"),
+            ("ابحث عن أخبار اليوم", "search", "أخبار اليوم"),
+            ("search cats on YouTube", "videos", "cats"),
+            ("YouTube pe cats search karo", "videos", "cats"),
+            ("YouTube pe Atif Aslam laga do", "play", "Atif Aslam"),
+            ("यूट्यूब पर क़व्वाली चला दो", "play", "क़व्वाली"),
+            ("search for a door mat on Google", "search", "a door mat"),
+        ]:
+            with self.subTest(phrase=phrase):
+                command = router.route(phrase)
+                self.assertEqual((command.kind, command.value), (kind, query))
+
+    def test_instructions_are_not_searched(self):
+        for phrase in (
+            "google chrome band karo",
+            "google pe jao",
+            "search karo",
+            "YouTube pe jazz mat chalao",
+            "Chrome mat kholo",
+            "a" * 5000,
+        ):
+            self.assertIsNone(router.route(phrase), phrase[:40])
+
+    def test_typing_keeps_joiners(self):
+        for text in ("می\u200cہم", "👨\u200d👩\u200d👧"):
+            self.assertEqual(router.route(f'type "{text}"').value, text)
+        self.assertEqual(router.route('"سلام" لکھو').value, "سلام")
+        self.assertEqual(router.route("please type hello").value, "hello")
+
+    def test_missing_app_is_explained(self):
+        with (
+            patch.object(router.os, "startfile", create=True, side_effect=FileNotFoundError),
+            self.assertRaisesRegex(router.PlatformError, "Chrome could not be opened"),
+        ):
+            router.execute(router.route("open chrome"))
+
+    def test_scroll_with_pointer_on_widget(self):
+        for on_widget in (False, True):
+            with (
+                patch.object(router, "Win32Input") as driver,
+                patch.object(router, "load_user32"),
+                patch.object(router, "_pointer_on_widget", return_value=on_widget),
+            ):
+                router.execute(router.route("scroll down"))
+                expected = (
+                    [call.key_down("pagedown"), call.key_up("pagedown")]
+                    if on_widget
+                    else [call.scroll(0, -5)]
+                )
+                self.assertEqual(driver.return_value.method_calls, expected)
+
+    def test_desktop_is_never_closed(self):
+        def name_desktop(handle, buffer, size):
+            buffer.value = "Progman"
+
+        with (
+            patch.object(router, "Win32Input") as driver,
+            patch.object(router, "load_user32") as load,
+        ):
+            load.return_value.GetForegroundWindow.return_value = 7
+            load.return_value.GetClassNameW.side_effect = name_desktop
+            for phrase in ("close window", "minimize"):
+                with self.assertRaises(router.PlatformError):
+                    router.execute(router.route(phrase))
+            driver.return_value.key_down.assert_not_called()
+            load.return_value.ShowWindow.assert_not_called()

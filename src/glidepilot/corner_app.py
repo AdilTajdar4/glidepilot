@@ -14,6 +14,7 @@ from ctypes import wintypes
 from glidepilot import config, fast_router, voice
 from glidepilot.agent import ACT, GUIDE
 from glidepilot.platform.desktop import open_desktop
+from glidepilot.platform.window import wait_until
 from glidepilot.providers import PRESETS, create_provider, find_key
 from glidepilot.server import ApiError, RunManager
 
@@ -68,14 +69,14 @@ class Speech:
     def listen(self, language="auto"):
         if language not in voice.LANGUAGES.values():
             raise ValueError("Choose a speech language")
-        if sys.platform != "win32":
-            raise RuntimeError("Voice requires Windows Speech Recognition")
         if importlib.util.find_spec("faster_whisper") is not None:
             self.process = threading.Event()
             threading.Thread(
                 target=self._whisper, args=(self.process, language), daemon=True
             ).start()
             return
+        if sys.platform != "win32":
+            raise RuntimeError('Voice needs: pip install "glidepilot[voice]"')
         if getattr(self, "language", None) != language:
             self.close()
             self.language = language
@@ -133,9 +134,12 @@ class Speech:
 
 def parse_voice(text: str) -> str:
     text = " ".join(text.split())
-    if text.casefold().rstrip(".!?") in {"stop", "cancel", "stop glidepilot"}:
-        return ""
-    return text
+    return "" if fast_router.is_cancel(text) else text
+
+
+def saved_language():
+    language = os.getenv("GLIDEPILOT_LANGUAGE") or config.read_file().get("language")
+    return language if language in voice.LANGUAGES.values() else "auto"
 
 
 def preferences():
@@ -159,7 +163,7 @@ class Controller:
         self.mode = GUIDE
         self.run = None
         self.speech = Speech()
-        self.language = config.read_file().get("language", "auto")
+        self.language = saved_language()
         self.local: queue.SimpleQueue[tuple[threading.Event, str, str | None]] = (
             queue.SimpleQueue()
         )
@@ -189,7 +193,9 @@ class Controller:
 
     def _plan(self, provider, task, cancel):
         try:
-            plan = provider.plan(task)
+            plan = provider.plan(task).strip()
+            if not plan:
+                raise RuntimeError("The model sent an empty plan. Try again")
             self.local.put((cancel, "Plan ready", plan))
         except Exception as error:
             self.local.put((cancel, str(error), None))
@@ -279,7 +285,11 @@ class Controller:
             else:
                 task = parse_voice(event[5:])
                 self.status = "Cancelled" if event[5:] else "No speech detected"
-                self.submit(task)
+                try:
+                    self.submit(task)
+                except (OSError, ValueError, RuntimeError, ApiError) as error:
+                    # Spoken words are not in the text box, so show what was understood.
+                    raise RuntimeError(f"{error} · Heard: {task}") from error
         if self.run:
             state = self.run.snapshot()
             self.pending = state["pending"]
@@ -323,16 +333,23 @@ class Windows:
 
     def release(self):
         if self.user.GetForegroundWindow() == self.hwnd.value and self.previous:
-            self.user.SetForegroundWindow(wintypes.HWND(self.previous))
+            previous = self.previous
+            self.user.SetForegroundWindow(wintypes.HWND(previous))
+            # Keys sent before the switch completes would land in the widget.
+            wait_until(lambda: self.user.GetForegroundWindow() == previous, 0.3)
         self.previous = None
 
     def hotkey(self):
-        return all(self.user.GetAsyncKeyState(code) & 0x8000 for code in (17, 18, 77))
+        # Read M every time: its low bit reports a tap that fell between two polls.
+        tapped = self.user.GetAsyncKeyState(77) & 0x8001
+        return bool(
+            tapped and all(self.user.GetAsyncKeyState(code) & 0x8000 for code in (17, 18))
+        )
 
-    def round(self, width, height, orb):
+    def round(self, width, height, orb, scale=1.0):
         gdi = ctypes.windll.gdi32  # type: ignore[attr-defined]
         gdi.CreateRoundRectRgn.restype = wintypes.HANDLE
-        d = height if orb else 36
+        d = height if orb else round(36 * scale)
         region = wintypes.HANDLE(gdi.CreateRoundRectRgn(0, 0, width + 1, height + 1, d, d))
         if not self.user.SetWindowRgn(self.hwnd, region, True):
             gdi.DeleteObject(region)
@@ -347,6 +364,8 @@ class Widget:
         self.c = Controller()
         self.collapsed = self.settings = self.down = False
         self.prompt = None
+        # Fonts follow the display scaling by themselves; drawings in pixels do not.
+        self.scale = max(1.0, root.winfo_fpixels("1i") / 96)
         root.withdraw()
         root.overrideredirect(True)
         root.attributes("-topmost", True)
@@ -366,6 +385,7 @@ class Widget:
         self.orb.create_oval(3, 3, 49, 49, outline=MINT, width=2)
         for x, y in enumerate([4, 10, 15, 8, 4]):
             self.orb.create_line(14 + x * 6, 26 - y, 14 + x * 6, 26 + y, width=3, fill=MINT)
+        self.enlarge(self.orb)
         self.drag(self.orb, True)
         header = self.row(self.bar)
         grip = tk.Label(
@@ -388,6 +408,7 @@ class Widget:
         )
         for x, label in [(29, "Guide"), (82, "Act")]:
             self.mode.create_text(x, 15, text=label, fill=WHITE, font=("Segoe UI", 9, "bold"))
+        self.enlarge(self.mode)
         self.mode.bind("<Button-1>", self.select_mode)
         self.button(header, "⚙ Settings", self.options)
         self.button(header, "—", self.collapse)
@@ -419,6 +440,7 @@ class Widget:
         mic.create_line(24, 14, 24, 24, width=10, capstyle="round", fill=BG)
         mic.create_arc(14, 13, 34, 33, start=180, extent=180, style="arc", width=2, outline=BG)
         mic.create_line(24, 33, 24, 39, width=2, fill=BG)
+        self.enlarge(mic)
         mic.bind("<ButtonRelease-1>", lambda e: self.mic())
         self.entry = self.field(line, 27)
         self.entry.bind("<Return>", lambda e: self.safe(self.send))
@@ -438,11 +460,23 @@ class Widget:
         config.save({"language": self.c.language})
         self.c.status = "Language · " + label
 
+    def enlarge(self, canvas):
+        if self.scale == 1:
+            return
+        canvas.scale("all", 0, 0, self.scale, self.scale)
+        for item in canvas.find_all():
+            if canvas.type(item) != "text":
+                width = float(canvas.itemcget(item, "width"))
+                canvas.itemconfigure(item, width=width * self.scale)
+        for side in ("width", "height"):
+            canvas.configure({side: round(float(canvas[side]) * self.scale)})
+
     def select_mode(self, event):
-        if (event.x >= 55) != (self.c.mode == ACT):
+        if (event.x >= 55 * self.scale) != (self.c.mode == ACT):
             self.c.toggle()
         acting = self.c.mode == ACT
-        self.mode.coords("selection", *((68, 15, 95, 15) if acting else (15, 15, 42, 15)))
+        ends = (68, 15, 95, 15) if acting else (15, 15, 42, 15)
+        self.mode.coords("selection", *(value * self.scale for value in ends))
         self.mode.itemconfigure("selection", fill="#96304a" if acting else "#126358")
 
     def row(self, parent):
@@ -477,6 +511,8 @@ class Widget:
             bg=PANEL,
             fg=WHITE,
             insertbackground=MINT,
+            disabledbackground=BG,
+            disabledforeground="#8794b0",
             relief="flat",
         )
         box.pack(side="left", fill="x", expand=True, ipady=7, padx=3)
@@ -501,7 +537,7 @@ class Widget:
         w, h = self.root.winfo_reqwidth(), self.root.winfo_reqheight()
         self.root.geometry(f"+{max(0, self.right - w)}+{max(0, self.bottom - h)}")
         if self.win:
-            self.win.round(w, h, self.collapsed)
+            self.win.round(w, h, self.collapsed, self.scale)
 
     def drag(self, widget, orb=False):
         def start(e):
@@ -639,7 +675,12 @@ class Widget:
             filter(None, [step.get("description"), step.get("reason"), step.get("warning")])
         )
         self.tk.Label(
-            self.panel, text=message, bg=BG, fg=WHITE, justify="left", wraplength=370
+            self.panel,
+            text=message,
+            bg=BG,
+            fg=WHITE,
+            justify="left",
+            wraplength=round(370 * self.scale),
         ).pack(anchor="w")
         row = self.row(self.panel)
         if p["kind"] == "plan":
@@ -655,6 +696,12 @@ class Widget:
         self.layout()
 
     def tick(self):
+        try:
+            self.refresh()
+        finally:  # an unexpected error must not freeze the widget and its STOP button
+            self.root.after(50, self.tick)
+
+    def refresh(self):
         self.safe(self.c.poll)
         if self.win:
             pressed = self.win.hotkey()
@@ -666,7 +713,6 @@ class Widget:
         editable = not self.c.busy or (self.prompt and self.prompt["kind"] == "question")
         self.entry.configure(state="normal" if editable and not self.settings else "disabled")
         self.ticker.configure(text=" ".join(self.c.status.split()))
-        self.root.after(50, self.tick)
 
     def close(self):
         self.c.stop()
@@ -676,14 +722,41 @@ class Widget:
         self.root.destroy()
 
 
+def first_instance() -> bool:
+    """Two widgets would both answer the hotkey and run every command twice."""
+    global _instance
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel.CreateMutexW.restype = wintypes.HANDLE
+    kernel.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+    _instance = kernel.CreateMutexW(None, False, "Local\\GlidePilotWidget")
+    return ctypes.get_last_error() != 183  # type: ignore[attr-defined]  # ALREADY_EXISTS
+
+
+_instance = None  # Windows releases the mutex when this process ends
+
+
 def main() -> int:
+    # pythonw has no console, and libraries that print progress would crash on None.
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))  # noqa: SIM115
     if sys.platform == "win32":
         from glidepilot.platform.win32 import enable_dpi_awareness
 
+        if not first_instance():
+            return 0
         enable_dpi_awareness()
     import tkinter as tk
+    from tkinter import messagebox
 
     root = tk.Tk()
-    Widget(root)
+    try:
+        Widget(root)
+    except config.ConfigError as error:
+        # Started from a shortcut there is no terminal to show this in.
+        root.withdraw()
+        messagebox.showerror("GlidePilot", str(error))
+        root.destroy()
+        return 1
     root.mainloop()
     return 0

@@ -35,7 +35,7 @@ Tell it what you want in plain words. GlidePilot looks at your screen, works out
 
 ### Local commands and timing
 
-Try `کروم کھولو`, `यूट्यूब चलाओ`, `افتح المفكرة`, `volume kam karo`, `neeche scroll karo`, `close tab`, `switch window`, `screenshot`, `type "سلام"`, `Google pe weather search karo` or `play jazz on YouTube`. Use `WhatsApp Web` for the browser and `WhatsApp App` for the installed app. Use `band karo` to close the active window. Mute and play/pause are media toggles.
+Try `کروم کھولو`, `यूट्यूब चलाओ`, `افتح المفكرة`, `volume kam karo`, `neeche scroll karo`, `close tab`, `switch window`, `screenshot`, `type "سلام"`, `Google pe weather search karo` or `play jazz on YouTube`. Use `WhatsApp Web` for the browser and `WhatsApp App` for the installed app. Polite and spoken forms such as `please open the calculator`, `chrome ko khol dein` or `آواز کم کر دیں` work too. `search cats on YouTube` shows results instead of playing one. Say `cancel`, `ruk jao`, `رک جاؤ`, `रुक जाओ` or `توقف` to discard what you started saying. Use `band karo` to close the active window. Mute and play/pause are media toggles.
 
 The sub-200 ms target covers matching and dispatch after transcription. Speech recognition, app startup and page loading take additional time. Searches send the query to the chosen site. YouTube playback looks up the first result in the background and falls back to search results. Browser autoplay restrictions may require a click.
 

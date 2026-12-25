@@ -103,6 +103,7 @@ class CornerTests(unittest.TestCase):
             root.winfo_screenheight.return_value = 768
             root.winfo_reqwidth.return_value = 400
             root.winfo_reqheight.return_value = 120
+            root.winfo_fpixels.return_value = 96.0
             with patch.object(app.sys, "platform", "linux"):
                 widget = app.Widget(root)
             widget.collapse()
@@ -112,6 +113,13 @@ class CornerTests(unittest.TestCase):
             with patch.object(widget.c, "submit") as send:
                 widget.send()
                 send.assert_called_once_with("open maps")
+            root.after.reset_mock()
+            with (
+                patch.object(widget.c, "poll", side_effect=KeyError("unexpected")),
+                self.assertRaises(KeyError),
+            ):
+                widget.tick()
+            root.after.assert_called_once_with(50, widget.tick)
             widget.close()
             root.destroy.assert_called_once()
 
@@ -144,3 +152,39 @@ class CornerTests(unittest.TestCase):
             api.GetForegroundWindow.return_value = 101
             win.release()
             self.assertEqual(api.SetForegroundWindow.call_args.args[0].value, 202)
+
+    def test_cancel_words(self):
+        for text in ("Stop.", "ruk jao", "رک جاؤ\u06d4", "रद्द करें।", "إلغاء", "توقف"):
+            self.assertEqual(app.parse_voice(text), "", text)
+
+    def test_unknown_saved_language_falls_back(self):
+        config.save({"language": "ur"})
+        self.assertEqual(app.Controller().language, "auto")
+        config.save({"language": "ur-PK"})
+        self.assertEqual(app.Controller().language, "ur-PK")
+
+    def test_voice_error_shows_what_was_heard(self):
+        self.c.listening = True
+        self.c.speech.events.put((None, "text:book a flight"))
+        with self.assertRaisesRegex(RuntimeError, "Settings.*Heard: book a flight"):
+            self.c.poll()
+        self.assertFalse(self.c.busy)
+
+    def test_hotkey_catches_short_taps(self):
+        win = app.Windows.__new__(app.Windows)
+        win.user = Mock()
+        states = {17: -32768, 18: -32768, 77: 1}
+        win.user.GetAsyncKeyState.side_effect = states.get
+        self.assertTrue(win.hotkey())
+        states[17] = 1  # released, although it was pressed earlier
+        self.assertFalse(win.hotkey())
+
+    def test_single_instance(self):
+        with (
+            patch.object(app.ctypes, "WinDLL", create=True),
+            patch.object(app.ctypes, "get_last_error", create=True) as error,
+        ):
+            error.return_value = 0
+            self.assertTrue(app.first_instance())
+            error.return_value = 183
+            self.assertFalse(app.first_instance())
