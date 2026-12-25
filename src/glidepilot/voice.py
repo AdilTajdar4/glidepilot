@@ -71,12 +71,25 @@ def _load(model_name: str) -> Any:
     return WhisperModel(model_name, device="cpu", compute_type="int8")
 
 
+_PROMPTS = {
+    "ur": "یوٹیوب کھولو، گوگل کھولو، کروم کھولو، واٹس ایپ کھولو، جی میل کھولو، چیٹ جی پی ٹی کھولو، نوٹ پیڈ کھولو، کیلکولیٹر کھولو، سیٹنگز کھولو، بند کرو، نیا ٹیب کھولو، اوپر جاؤ، نیچے جاؤ۔",
+    "hi": "यूट्यूब खोलो, गूगल खोलो, क्रोम खोलो, व्हाट्सएप खोलो, जीमेल खोलो, नोटपैड खोलो, सेटिंग्स खोलो, बंद करो।",
+    "ar": "افتح يوتيوب، افتح جوجل، افتح كروم، افتح واتساب، افتح الإعدادات، أغلق النافذة.",
+    "en": "Open YouTube, open Google, open Chrome, open WhatsApp, open Gmail, open ChatGPT, open Notepad, open Settings, close tab, scroll down.",
+}
+
+
 def transcribe(audio: Any, model_name: str = "base", language: str = "auto") -> str:
     if language not in LANGUAGES.values():
         raise VoiceError("Unsupported language")
     code = None if language == "auto" else language.split("-")[0]
+    prompt = _PROMPTS.get(code or "en")
     segments, _ = _model(model_name).transcribe(
-        audio, vad_filter=True, language=code, beam_size=1
+        audio,
+        vad_filter=True,
+        language=code,
+        beam_size=2,
+        initial_prompt=prompt,
     )
     text = " ".join(segment.text.strip() for segment in segments).strip()
     if not text:
