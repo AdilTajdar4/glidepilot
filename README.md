@@ -11,13 +11,12 @@ Tell it what you want in plain words. GlidePilot looks at your screen, works out
 
 > **Status: beta.** GlidePilot controls a real mouse and keyboard, and vision models make mistakes. Watch it work, and read [Safety](#safety) first.
 
-## Quick start on Windows, free and local
+## Windows voice widget
 
-1. Install Python 3.10 or newer and Ollama. In PowerShell:
+1. Install Python 3.10 or newer with Tcl/Tk. In PowerShell:
 
    ```powershell
    winget install Python.Python.3.12
-   winget install Ollama.Ollama
    ```
 
 2. Download GlidePilot, open a **new** PowerShell window in its folder, and run:
@@ -26,9 +25,33 @@ Tell it what you want in plain words. GlidePilot looks at your screen, works out
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\install-windows.ps1
    ```
 
-   This installs GlidePilot for your user only, downloads the `qwen2.5vl` model (about 6 GB, once), adds shortcuts and checks your computer.
+   This creates desktop and Start Menu shortcuts. For optional local vision, install Ollama and pass `-Model qwen2.5vl` to the installer to download the model.
 
-3. Start **GlidePilot** from the desktop. Your browser opens. Type a task and press Start.
+3. Double-click **GlidePilot** and try `Chrome kholo` in the text field. No key, cloud model or Ollama installation is needed for local commands. **Local commands execute immediately in both modes**, including typing into the previously focused app, closing windows and locking the screen. Guide and Act apply to AI tasks only.
+
+4. Choose **Language** on the pill, click the mic or press **Ctrl+Alt+M**, wait for **Listening**, speak once and pause. Auto detects the language. For short phrases choose English, Urdu, Hindi, Arabic, Spanish, French, Chinese or German. The installer includes local Whisper recognition. First use downloads its base model. Allow Windows microphone access. A desktop-only installation without the voice extra uses installed Windows speech recognizers, with Auto following the system default.
+
+5. For multi-step tasks choose a preset under **Settings**. Save a key once or leave the key field blank to reuse one. Windows protects saved keys with DPAPI. Environment overrides take priority. Cloud vision providers receive tasks, replies and screenshots. **Guide** starts selected. Choose **Act** to permit AI input. Review prompts and use **STOP** or double Escape to interrupt AI runs.
+
+### Local commands and timing
+
+Try `کروم کھولو`, `यूट्यूब चलाओ`, `افتح المفكرة`, `volume kam karo`, `neeche scroll karo`, `close tab`, `switch window`, `screenshot`, `type "سلام"`, `Google pe weather search karo` or `play jazz on YouTube`. Use `WhatsApp Web` for the browser and `WhatsApp App` for the installed app. Use `band karo` to close the active window. Mute and play/pause are media toggles.
+
+The sub-200 ms target covers matching and dispatch after transcription. Speech recognition, app startup and page loading take additional time. Searches send the query to the chosen site. YouTube playback looks up the first result in the background and falls back to search results. Browser autoplay restrictions may require a click.
+
+### Choosing a corner widget provider
+
+| Preset | Setup |
+|---|---|
+| Ollama | Free local vision. Run `ollama pull qwen2.5vl`, select Ollama and save without a key. |
+| Gemini | Get a [Google AI Studio key](https://aistudio.google.com/apikey) on the [free tier](https://ai.google.dev/gemini-api/docs/pricing). Uses `gemini-3.8-flash`. |
+| Groq | Get a [Groq key](https://console.groq.com/keys) on the [free plan](https://console.groq.com/docs/rate-limits). Uses `qwen/qwen3.8-27b`. |
+| OpenRouter | Create a [key](https://openrouter.ai/keys) and keep [`google/gemma-4-31b-it:free`](https://openrouter.ai/google/gemma-4-31b-it%3Afree) for free vision. |
+| DeepSeek | [Paid API](https://api-docs.deepseek.com/quick_start/pricing/) using `deepseek-flash`. The widget sends only the task and displays a plan for you to follow. |
+
+For zero API cost, keep cloud billing disabled and stay within free quotas, or choose Ollama. Availability, limits and response times vary. A cloud step can take longer than two seconds. You can edit the model ID in Settings. Check [Google retirements](https://ai.google.dev/gemini-api/docs/deprecations) and [Groq retirements](https://console.groq.com/docs/deprecations) before reusing an older Flash or Scout ID.
+
+Drag the name to reposition the widget. The minus button collapses it while idle. Click the orb to restore. The shortcut uses windowless Python. You can also launch with `scripts/GlidePilot.vbs`, `scripts/start-glidepilot.bat` or `glidepilot widget`. The browser remote remains available through `glidepilot serve`.
 
 For CLI commands in this PowerShell session, activate the installed tools by adding their directory to PATH:
 
@@ -85,7 +108,8 @@ glidepilot providers         # list model backends and pick the default
 | **Google Gemini** | Free tier may be available | Key from [AI Studio](https://aistudio.google.com/apikey), then `glidepilot providers --use gemini` |
 | **OpenRouter** | Check current model pricing | `glidepilot providers --use openrouter` |
 | **LM Studio, vLLM** | Check model and software terms | `glidepilot providers --use lmstudio --model NAME` |
-| **OpenAI, Groq, DeepSeek, Anthropic** | Pay per use | `glidepilot providers --use anthropic` |
+| **Groq** | Free tier with limits | `glidepilot providers --use groq` |
+| **OpenAI, DeepSeek, Anthropic** | Pay per use | `glidepilot providers --use anthropic` |
 | Compatible vision endpoint | Depends | `glidepilot providers --use custom --base-url URL --model NAME` |
 
 `providers --use` asks for the key and stores it in `~/.glidepilot/config.json`. An environment variable such as `GEMINI_API_KEY` works too, and takes priority.

@@ -22,6 +22,7 @@ $ErrorActionPreference = 'Stop'
 $InstallDir = Join-Path $env:LOCALAPPDATA 'GlidePilot'
 $VenvDir = Join-Path $InstallDir 'venv'
 $Launcher = Join-Path $InstallDir 'start-glidepilot.bat'
+$VoiceLauncher = Join-Path $InstallDir 'GlidePilot.vbs'
 $Shortcuts = @(
     (Join-Path ([Environment]::GetFolderPath('Programs')) 'GlidePilot.lnk'),
     (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GlidePilot.lnk')
@@ -60,7 +61,7 @@ function Invoke-Checked {
 }
 
 if ($Uninstall) {
-    foreach ($item in @($VenvDir, $Launcher) + $Shortcuts) {
+    foreach ($item in @($VenvDir, $Launcher, $VoiceLauncher) + $Shortcuts) {
         if (Test-Path -LiteralPath $item) { Remove-Item -LiteralPath $item -Recurse -Force }
     }
     Write-Host 'GlidePilot was removed. Settings and logs are still in' (Join-Path $HOME '.glidepilot')
@@ -86,13 +87,16 @@ Invoke-Checked $Python.Path ($Python.Prefix + @('-m', 'venv', $VenvDir)) 'The Py
 $VenvPython = Join-Path $VenvDir 'Scripts\python.exe'
 Write-Host 'Installing GlidePilot...'
 Invoke-Checked $VenvPython @('-m', 'pip', 'install', '--quiet', '--disable-pip-version-check',
-    '--upgrade', "$Source[desktop]") 'GlidePilot could not be installed.'
+    '--upgrade', "$Source[desktop,voice]") 'GlidePilot could not be installed.'
 
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'start-glidepilot.bat') -Destination $Launcher -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'GlidePilot.vbs') -Destination $VoiceLauncher -Force
+Invoke-Checked $VenvPython @('-c', 'import tkinter') 'Install Python with Tcl/Tk enabled.'
 $shell = New-Object -ComObject WScript.Shell
 foreach ($path in $Shortcuts) {
     $shortcut = $shell.CreateShortcut($path)
-    $shortcut.TargetPath = $Launcher
+    $shortcut.TargetPath = Join-Path $VenvDir 'Scripts\pythonw.exe'
+    $shortcut.Arguments = '-I -m glidepilot widget'
     $shortcut.WorkingDirectory = $InstallDir
     $shortcut.Description = 'Start GlidePilot'
     $shortcut.Save()
@@ -100,28 +104,14 @@ foreach ($path in $Shortcuts) {
 
 $ollama = Get-Command ollama.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($ollama) {
-    if (-not $SkipModel) {
+    if ($PSBoundParameters.ContainsKey('Model') -and -not $SkipModel) {
         Write-Host "Downloading the free local model $Model (several GB, only once)..."
         & $ollama.Source pull $Model
         if ($LASTEXITCODE -ne 0) {
             Write-Host "The download failed. Try later with: ollama pull $Model" -ForegroundColor Yellow
         }
     }
-} else {
-    Write-Host ''
-    Write-Host 'GlidePilot needs a vision model. Pick one:' -ForegroundColor Yellow
-    Write-Host "  Local and private:  winget install Ollama.Ollama, then: ollama pull $Model"
-    Write-Host '  Google free tier:   see "Google Gemini" in README.md'
 }
 
-Write-Host ''
-Write-Host 'Checking this computer:'
-$GlidePilot = Join-Path $VenvDir 'Scripts\glidepilot.exe'
-& $GlidePilot doctor
-if ($LASTEXITCODE -ne 0) {
-    Write-Warning 'Installed, but some checks failed. Review the results above before starting.'
-    exit 1
-}
-Write-Host ''
-Write-Host 'Installed. Start GlidePilot from the desktop shortcut.' -ForegroundColor Green
+Write-Host 'Installed. Open GlidePilot and choose your provider in Settings.' -ForegroundColor Green
 exit 0

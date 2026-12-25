@@ -22,6 +22,7 @@ VK_ESCAPE = 0x1B
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 VIRTUAL_KEYS = {
+    "volumeup": 0xAF, "volumedown": 0xAE, "mute": 0xAD, "playpause": 0xB3,
     "enter": 0x0D, "esc": 0x1B, "tab": 0x09, "space": 0x20, "backspace": 0x08,
     "delete": 0x2E, "insert": 0x2D, "home": 0x24, "end": 0x23, "pageup": 0x21,
     "pagedown": 0x22, "up": 0x26, "down": 0x28, "left": 0x25, "right": 0x27,
@@ -30,6 +31,7 @@ VIRTUAL_KEYS = {
 }  # fmt: skip
 EXTENDED_KEYS = frozenset(
     {
+        "volumeup", "volumedown", "mute", "playpause",
         "delete", "insert", "home", "end", "pageup", "pagedown", "up", "down", "left",
         "right", "printscreen", "menu", "win", "cmd",
     }

@@ -6,6 +6,7 @@ relies on the browser's own speech recognition.
 
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Any
 
 SAMPLE_RATE = 16000
@@ -43,7 +44,8 @@ def record() -> Any:
     return numpy.concatenate(chunks)
 
 
-def transcribe(audio: Any, model_name: str = "base") -> str:
+@lru_cache(maxsize=1)
+def _model(model_name: str) -> Any:
     """Speech to text with faster-whisper. The first use downloads the model."""
     try:
         from faster_whisper import WhisperModel
@@ -51,9 +53,59 @@ def transcribe(audio: Any, model_name: str = "base") -> str:
         raise VoiceError(
             f'Voice input needs: pip install "glidepilot[voice]" ({error})'
         ) from error
-    model = WhisperModel(model_name, device="cpu", compute_type="int8")
-    segments, _ = model.transcribe(audio, vad_filter=True)
+    return WhisperModel(model_name, device="cpu", compute_type="int8")
+
+
+def transcribe(audio: Any, model_name: str = "base", language: str = "auto") -> str:
+    if language not in LANGUAGES.values():
+        raise VoiceError("Unsupported language")
+    code = None if language == "auto" else language.split("-")[0]
+    segments, _ = _model(model_name).transcribe(
+        audio, vad_filter=True, language=code, beam_size=1
+    )
     text = " ".join(segment.text.strip() for segment in segments).strip()
     if not text:
         raise VoiceError("No speech was recognized.")
     return text
+
+
+LANGUAGES = {
+    "Auto": "auto",
+    "English": "en-US",
+    "اردو": "ur-PK",
+    "हिन्दी": "hi-IN",
+    "العربية": "ar-SA",
+    "Español": "es-ES",
+    "Français": "fr-FR",
+    "中文": "zh-CN",
+    "Deutsch": "de-DE",
+}
+
+
+def listen_once(language, cancel, emit):
+    """Capture until a short silence. Poll cancellation between 100 ms blocks."""
+    import numpy as np
+    import sounddevice as sd
+
+    frames = []
+    quiet = 0
+    with sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32") as stream:
+        emit("ready")
+        for index in range(200):
+            if cancel.is_set():
+                return
+            block, _ = stream.read(SAMPLE_RATE // 10)
+            frames.append(block[:, 0].copy())
+            if np.sqrt(np.mean(block**2)) > 0.009:
+                quiet = 0
+            else:
+                quiet += 1
+            if quiet == len(frames):
+                if index >= 59:
+                    emit("text:")
+                    return
+            elif quiet >= 8:
+                break
+    emit("decoding")
+    result = transcribe(np.concatenate(frames), language=language)
+    emit("text:" + result)

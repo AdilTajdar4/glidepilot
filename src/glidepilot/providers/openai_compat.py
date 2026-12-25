@@ -55,6 +55,17 @@ class OpenAICompatibleProvider(VisionProvider):
             return {"response_format": {"type": "json_object"}}
         return {}
 
+    def plan(self, task: str) -> str:
+        """Request instructions without screen or desktop access."""
+        body = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": "Give a concise numbered Windows plan in the user's language, under 100 words. You cannot see or control the computer."},
+                {"role": "user", "content": task},
+            ],
+        }
+        return self._read(self._post("/chat/completions", self._headers(), body))
+
     def complete(self, exchange: Exchange) -> str:
         url = f"data:{exchange.image.mime};base64,{exchange.image_base64}"
         messages: list[dict[str, Any]] = [

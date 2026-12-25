@@ -16,6 +16,7 @@ class ConfigError(ValueError):
 @dataclass
 class Config:
     provider: str = "ollama"
+    language: str = "auto"
     model: str = ""
     base_url: str = ""
     api_keys: dict[str, str] = field(default_factory=dict)
@@ -98,6 +99,19 @@ def read_file() -> dict[str, Any]:
         raise ConfigError(f"cannot read {path}: {error}") from error
     if not isinstance(data, dict):
         raise ConfigError(f"{path} must hold a JSON object")
+    keys = data.get("api_keys", {})
+    if not isinstance(keys, dict) or not all(isinstance(k, str) for k in keys.values()):
+        raise ConfigError("Invalid API keys")
+    for name, key in keys.items():
+        if key.startswith("dpapi:"):
+            if os.name != "nt":
+                raise ConfigError("These keys require the original Windows account")
+            from glidepilot.windows_keys import reveal
+
+            try:
+                keys[name] = reveal(key)
+            except (ValueError, OSError) as error:
+                raise ConfigError("Cannot unlock saved Windows API key") from error
     return data
 
 
@@ -128,6 +142,10 @@ def save(changes: dict[str, Any]) -> Path:
     """Merge ``changes`` into the config file, readable only by the current user."""
     data = {**read_file(), **changes}
     data = {k: v for k, v in data.items() if v not in ("", None, {})}
+    if os.name == "nt" and data.get("api_keys"):
+        from glidepilot.windows_keys import protect
+
+        data["api_keys"] = {name: protect(key) for name, key in data["api_keys"].items()}
     path = config_path()
     private_directory(path.parent)
     temporary = path.with_suffix(".tmp")

@@ -57,6 +57,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--voice", action="store_true", help="speak the task (needs the voice extra)"
     )
 
+    commands.add_parser("widget", help="open the floating voice widget")
     serve = commands.add_parser(
         "serve", parents=[model, desktop], help="start the web UI and phone remote"
     )
@@ -96,7 +97,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     if args.voice:
         from glidepilot.voice import record, transcribe
 
-        task = transcribe(record())
+        task = transcribe(record(), language=config.language)
         print(f'Heard: "{task}"')
         if input("Start this task? [y/N] ").strip().lower() not in ("y", "yes"):
             return 1
@@ -225,7 +226,14 @@ def _use_provider(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_widget(args: argparse.Namespace) -> int:
+    from glidepilot.corner_app import main
+
+    return main()
+
+
 COMMANDS = {
+    "widget": cmd_widget,
     "run": cmd_run, "serve": cmd_serve, "doctor": cmd_doctor, "providers": cmd_providers,
 }  # fmt: skip
 
