@@ -5,7 +5,7 @@ from __future__ import annotations
 import urllib.parse
 from typing import Any
 
-from glidepilot.actions import ACTION_SCHEMA, ActionParseError
+from glidepilot.actions import ActionParseError
 from glidepilot.geometry import fit_patches, fit_within
 from glidepilot.providers.base import Exchange, ProviderError, Transport, VisionProvider
 
@@ -47,22 +47,17 @@ class AnthropicProvider(VisionProvider):
         return fit_patches(*size, MAX_EDGE, MAX_VISUAL_TOKENS)
 
     def complete(self, exchange: Exchange) -> str:
-        source = {
-            "type": "base64",
-            "media_type": exchange.image.mime,
-            "data": exchange.image_base64,
-        }
-        messages: list[dict[str, Any]] = [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "image", "source": source},
-                    {"type": "text", "text": exchange.prompt},
-                ],
+        content: list[dict[str, Any]] = [{"type": "text", "text": exchange.prompt}]
+        if exchange.image:
+            source = {
+                "type": "base64",
+                "media_type": exchange.image.mime,
+                "data": exchange.image_base64,
             }
-        ]
+            content.insert(0, {"type": "image", "source": source})
+        messages: list[dict[str, Any]] = [{"role": "user", "content": content}]
         messages += [{"role": role, "content": text} for role, text in exchange.followups()]
-        output: dict[str, Any] = {"format": {"type": "json_schema", "schema": ACTION_SCHEMA}}
+        output: dict[str, Any] = {"format": {"type": "json_schema", "schema": exchange.schema}}
         if self.effort:
             output["effort"] = self.effort
         data = self._post(
@@ -85,12 +80,12 @@ class AnthropicProvider(VisionProvider):
             raise ActionParseError("the reply was cut off; keep it much shorter")
         if reason == "schema_enforcement_failed":
             raise ActionParseError("the reply did not match the schema")
-        content = data.get("content")
-        if not isinstance(content, list):
+        blocks = data.get("content")
+        if not isinstance(blocks, list):
             raise ProviderError("Claude sent a reply without content.")
         return "".join(
             block["text"]
-            for block in content
+            for block in blocks
             if isinstance(block, dict)
             and block.get("type") == "text"
             and isinstance(block.get("text"), str)

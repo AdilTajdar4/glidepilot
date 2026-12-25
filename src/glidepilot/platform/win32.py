@@ -6,6 +6,7 @@ Structures use fixed-size integer types, so their layout can be checked on any O
 from __future__ import annotations
 
 import ctypes
+import os
 import time
 from typing import Any
 
@@ -63,6 +64,12 @@ class Input(ctypes.Structure):
 
 class Point(ctypes.Structure):
     _fields_ = (("x", ctypes.c_int32), ("y", ctypes.c_int32))
+
+
+def powershell_path() -> str:
+    """Windows PowerShell by its full path, so a planted copy on PATH is never started."""
+    root = os.environ.get("SYSTEMROOT", r"C:\Windows")
+    return os.path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
 
 
 def load_user32() -> Any:
@@ -215,6 +222,9 @@ class Win32Probe:
     def __init__(self, user32: Any = None) -> None:
         self._user32 = user32 or load_user32()
 
+        # Discard taps from before this desktop session.
+        self._user32.GetAsyncKeyState(VK_ESCAPE)
+
     def cursor(self) -> tuple[int, int] | None:
         point = Point()
         if not self._user32.GetCursorPos(ctypes.byref(point)):
@@ -222,7 +232,7 @@ class Win32Probe:
         return point.x, point.y
 
     def escape_down(self) -> bool:
-        return bool(self._user32.GetAsyncKeyState(VK_ESCAPE) & 0x8000)
+        return bool(self._user32.GetAsyncKeyState(VK_ESCAPE) & 0x8001)
 
 
 class Win32Windows:

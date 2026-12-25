@@ -4,15 +4,33 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from glidepilot import cli, config
+from glidepilot import cli, config, fast_router
 from glidepilot import corner_app as app
+from glidepilot.hybrid_operator import HybridOperator
+from glidepilot.platform.base import PlatformError
+
+
+def make_widget():
+    """The real widget on a stand-in for Tk."""
+    root = Mock()
+    root.winfo_screenwidth.return_value = 1024
+    root.winfo_screenheight.return_value = 768
+    root.winfo_reqwidth.return_value = 400
+    root.winfo_reqheight.return_value = 120
+    root.winfo_fpixels.return_value = 96.0
+    with patch.object(app.sys, "platform", "linux"):
+        widget = app.Widget(root)
+    widget.panel.winfo_children.return_value = []
+    widget.tk.StringVar.return_value.get.return_value = "Gemini · Free tier"
+    widget.entry.get.return_value = ""
+    return widget, root
 
 
 class CornerTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        env = patch.dict(os.environ, {"GLIDEPILOT_HOME": directory.name})
+        env = patch.dict(os.environ, {"GLIDEPILOT_HOME": directory.name, "GLIDEPILOT_TTS": "0"})
         env.start()
         self.addCleanup(env.stop)
         for k in ("GLIDEPILOT_PROVIDER", "GEMINI_API_KEY", "OPENAI_API_KEY"):
@@ -63,13 +81,15 @@ class CornerTests(unittest.TestCase):
     @patch.object(app, "RunManager")
     def test_run(self, manager, desktop):
         app.save_provider("ollama", "", "")
-        self.assertEqual(self.c.mode, "guide")
-        self.c.toggle()
+        self.assertEqual(self.c.mode, "act")
         self.c.submit("open maps")
         self.c.submit("duplicate")
         self.c.toggle()
         run = manager.return_value
         run.start.assert_called_once_with("open maps", "act")
+        operator = manager.call_args.args[3]
+        self.assertIs(operator.func, HybridOperator)
+        self.assertIs(operator.keywords["memory"], self.c.memory)
         self.assertEqual(self.c.mode, "act")
         for kind, value in [
             ("approval", False),
@@ -98,17 +118,12 @@ class CornerTests(unittest.TestCase):
 
     def test_widget_without_display(self):
         with patch.dict(sys.modules, {"tkinter": Mock()}), patch.object(app, "Windows"):
-            root = Mock()
-            root.winfo_screenwidth.return_value = 1024
-            root.winfo_screenheight.return_value = 768
-            root.winfo_reqwidth.return_value = 400
-            root.winfo_reqheight.return_value = 120
-            root.winfo_fpixels.return_value = 96.0
-            with patch.object(app.sys, "platform", "linux"):
-                widget = app.Widget(root)
+            widget, root = make_widget()
+            self.assertTrue(widget.collapsed)
+            widget.expand()
+            self.assertFalse(widget.collapsed)
             widget.collapse()
             self.assertTrue(widget.collapsed)
-            widget.collapse()
             widget.entry.get.return_value = "open maps"
             with patch.object(widget.c, "submit") as send:
                 widget.send()
@@ -157,6 +172,63 @@ class CornerTests(unittest.TestCase):
         for text in ("Stop.", "ruk jao", "رک جاؤ\u06d4", "रद्द करें।", "إلغاء", "توقف"):
             self.assertEqual(app.parse_voice(text), "", text)
 
+    def test_region_ownership(self):
+        win = app.Windows.__new__(app.Windows)
+        win.user, win.hwnd = Mock(), 1
+        with patch.object(app.ctypes, "windll", create=True) as dll:
+            gdi = dll.gdi32
+            gdi.CreateRoundRectRgn.side_effect = [10, 11, 12, 13, 0]
+            boxes = [(0, 60, 400, 108, 48), (0, 0, 400, 52, 24)]
+            win.shape(boxes)
+            win.user.SetWindowRgn.return_value = 0
+            win.shape(boxes[:1])
+            win.shape(boxes)
+            self.assertEqual(win.user.SetWindowRgn.call_count, 2)
+            self.assertEqual(
+                [c.args[0].value for c in gdi.DeleteObject.call_args_list], [11, 12, 13]
+            )
+
+    def test_expansion_and_drag(self):
+        with (
+            patch.dict(sys.modules, {"tkinter": Mock()}),
+            patch.object(app.time, "monotonic") as clock,
+        ):
+            clock.return_value = 10
+            widget, root = make_widget()
+            widget.expand()
+            clock.return_value += 0.06
+            widget.animate()
+            width = widget.pill.configure.call_args.kwargs["width"]
+            self.assertTrue(app.ORB_SIZE < width < app.PILL_WIDTH)
+            clock.return_value += 0.2
+            widget.animate()
+            widget.pill.configure.assert_called_with(width=app.PILL_WIDTH)
+            root.winfo_width.return_value = 400
+            root.winfo_height.return_value = 48
+            handle, click = Mock(), Mock()
+            widget.drag(handle, click)
+            start, move, end = [call.args[1] for call in handle.bind.call_args_list]
+            start(Mock(x_root=100, y_root=100))
+            move(Mock(x_root=-900, y_root=-900))
+            self.assertEqual((widget.right, widget.bottom), (400, 48))
+            end(Mock(x_root=-900, y_root=-900))
+            click.assert_not_called()
+
+    def test_failed_open_is_not_remembered_as_success(self):
+        with (
+            patch.object(app.sys, "platform", "win32"),
+            patch.object(fast_router, "execute", side_effect=PlatformError("missing")),
+        ):
+            self.c.submit("chrome kholo")
+            self.c.local.put(self.c.local.get(timeout=2))
+            self.c.poll()
+        self.assertFalse(self.c.memory.apps)
+        self.assertIn("failed", self.c.memory.last_outcome)
+
+    def test_tts_environment_alias(self):
+        os.environ["GLIDEPILOT_TTS"] = "off"
+        self.assertFalse(config.load().tts)
+
     def test_unknown_saved_language_falls_back(self):
         config.save({"language": "ur"})
         self.assertEqual(app.Controller().language, "auto")
@@ -188,3 +260,168 @@ class CornerTests(unittest.TestCase):
             self.assertTrue(app.first_instance())
             error.return_value = 183
             self.assertFalse(app.first_instance())
+
+    def test_compact_geometry(self):
+        self.assertTrue(44 <= app.ORB_SIZE <= 52)
+        self.assertTrue(44 <= app.PILL_HEIGHT <= 54)
+        self.assertTrue(360 <= app.PILL_WIDTH <= 420)
+
+    @patch.object(app, "open_desktop")
+    @patch.object(app, "RunManager")
+    def test_guide_uses_the_plain_agent(self, manager, desktop):
+        app.save_provider("ollama", "", "")
+        self.c.toggle()
+        self.c.submit("show me the settings")
+        manager.return_value.start.assert_called_once_with("show me the settings", "guide")
+        self.assertIs(manager.call_args.args[3], app.Agent)
+
+    @patch.object(app, "open_desktop")
+    @patch.object(app, "RunManager")
+    def test_text_only_provider_acts_through_the_operator(self, manager, desktop):
+        app.save_provider("deepseek", "", "key")
+        self.c.submit("make a list of my files")
+        manager.return_value.start.assert_called_once_with("make a list of my files", "act")
+        self.assertFalse(manager.call_args.args[1].vision)
+
+    def test_local_commands_are_remembered(self):
+        with (
+            patch.object(app.sys, "platform", "win32"),
+            patch.object(fast_router, "execute", return_value="ok"),
+            patch.object(app, "RunManager") as manager,
+        ):
+            for text in ("chrome kholo", 'type "my secret"'):
+                self.c.submit(text)
+                if self.c.launch:
+                    self.c.local.put(self.c.local.get(timeout=2))
+                    self.c.poll()
+        manager.assert_not_called()
+        memory = self.c.memory.render()
+        self.assertIn("chrome kholo", memory)
+        self.assertIn("Apps opened:\n- Chrome", memory)
+        self.assertNotIn("my secret", memory)
+
+    def test_windows_only_commands_go_to_the_operator_elsewhere(self):
+        app.save_provider("ollama", "", "")
+        with (
+            patch.object(app.sys, "platform", "linux"),
+            patch.object(app, "open_desktop"),
+            patch.object(app, "RunManager") as manager,
+            patch.object(fast_router, "execute", side_effect=PlatformError("needs Windows")),
+        ):
+            for text in ("open notepad", "volume up"):
+                app.Controller().submit(text)
+                manager.return_value.start.assert_called_with(text, "act")
+        with (
+            patch.object(app.sys, "platform", "win32"),
+            patch.object(fast_router, "execute", side_effect=PlatformError("Click a window")),
+            self.assertRaisesRegex(PlatformError, "Click a window"),
+        ):
+            app.Controller().submit("close window")
+
+    def test_long_results_open_a_card_that_blocks_nothing(self):
+        for message, card in (("Saved", False), ("word " * 40, True)):
+            self.c.run = Mock()
+            self.c.run.snapshot.return_value = dict(
+                pending=None,
+                running=False,
+                phase="idle",
+                result=dict(status="done", message=message),
+            )
+            self.c.poll()
+            self.assertEqual(bool(self.c.pending), card)
+            self.assertFalse(self.c.busy)
+
+    def test_status_shows_the_spoken_line(self):
+        self.c.run = Mock()
+        steps = [dict(description="Run command: x", reason="Folder bana raha hoon")]
+        self.c.run.snapshot.return_value = dict(
+            pending=None, running=True, phase="acting", steps=steps
+        )
+        self.c.poll()
+        self.assertEqual(self.c.status, "Folder bana raha hoon")
+
+    def test_voice_feedback_setting(self):
+        self.c.set_tts(False)
+        self.assertIs(config.load().tts, False)
+        del os.environ["GLIDEPILOT_TTS"]
+        self.assertFalse(app.Controller().speaker.enabled)
+        app.Controller().set_tts(True)
+        self.assertTrue(app.Controller().speaker.enabled)
+
+    def test_orb_and_pill_states(self):
+        clock = Mock(return_value=100.0)
+        with (
+            patch.dict(sys.modules, {"tkinter": Mock()}),
+            patch.object(app.time, "monotonic", clock),
+        ):
+            widget, _ = make_widget()
+            self.assertEqual(widget.c.mode, "act")
+            self.assertTrue(widget.collapsed)
+            # Resting on the orb opens the pill; just passing over it does not.
+            widget.rest(True)
+            widget.refresh()
+            self.assertTrue(widget.collapsed)
+            clock.return_value += app.HOVER_SECONDS + 0.01
+            widget.refresh()
+            self.assertFalse(widget.collapsed)
+            # Left alone, it closes again.
+            clock.return_value += app.IDLE_SECONDS
+            widget.refresh()
+            self.assertTrue(widget.collapsed)
+            # Not while the owner is writing.
+            widget.expand()
+            widget.edit()
+            clock.return_value += app.IDLE_SECONDS
+            widget.refresh()
+            self.assertFalse(widget.collapsed)
+            widget.escape()
+            self.assertTrue(widget.collapsed)
+            # Work keeps the pill open, with Stop in place of the mode.
+            widget.c.launch = object()
+            widget.stop, widget.mode = Mock(), Mock()
+            widget.refresh()
+            widget.collapse()
+            self.assertFalse(widget.collapsed)
+            widget.stop.pack.assert_called_once()
+            widget.mode.pack_forget.assert_called_once()
+            widget.c.launch = None
+            widget.refresh()
+            widget.mode.pack.assert_called_once()
+            widget.options()
+            self.assertTrue(widget.settings and widget.popover)
+            widget.escape()
+            self.assertFalse(widget.settings or widget.popover or widget.collapsed)
+
+    def test_microphone_opens_the_pill_and_toggles(self):
+        with patch.dict(sys.modules, {"tkinter": Mock()}):
+            widget, _ = make_widget()
+            with patch.object(widget.c.speech, "listen"):
+                widget.mic()
+                self.assertTrue(widget.c.listening)
+                self.assertFalse(widget.collapsed)
+                widget.mic()
+                self.assertFalse(widget.c.listening)
+
+    def test_question_is_answered_in_the_pill(self):
+        with patch.dict(sys.modules, {"tkinter": Mock()}):
+            widget, _ = make_widget()
+            question = dict(id="1", kind="question", question="Which file?")
+            widget.c.run = Mock()
+            widget.c.run.snapshot.return_value = dict(
+                pending=question, running=True, phase="acting", steps=[]
+            )
+            widget.refresh()
+            self.assertTrue(widget.editing)
+            self.assertFalse(widget.collapsed)
+            widget.entry.get.return_value = "a.csv"
+            widget.send()
+            widget.c.run.resolve.assert_called_once_with("1", "question", "a.csv")
+            self.assertFalse(widget.editing or widget.popover)
+
+    def test_failed_start_keeps_the_text(self):
+        with patch.dict(sys.modules, {"tkinter": Mock()}):
+            widget, _ = make_widget()
+            widget.entry.get.return_value = "book a flight"
+            widget.safe(widget.send)
+            widget.entry.insert.assert_called_with(0, "book a flight")
+            self.assertIn("Settings", widget.c.status)

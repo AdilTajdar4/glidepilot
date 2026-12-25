@@ -5,7 +5,7 @@ from __future__ import annotations
 import urllib.parse
 from typing import Any
 
-from glidepilot.actions import ACTION_SCHEMA, ActionParseError
+from glidepilot.actions import ActionParseError
 from glidepilot.providers.base import Exchange, ProviderError, VisionProvider
 
 
@@ -22,20 +22,11 @@ class GeminiProvider(VisionProvider):
         )
 
     def complete(self, exchange: Exchange) -> str:
-        contents: list[dict[str, Any]] = [
-            {
-                "role": "user",
-                "parts": [
-                    {
-                        "inlineData": {
-                            "mimeType": exchange.image.mime,
-                            "data": exchange.image_base64,
-                        }
-                    },
-                    {"text": exchange.prompt},
-                ],
-            }
-        ]
+        parts: list[dict[str, Any]] = [{"text": exchange.prompt}]
+        if exchange.image:
+            image = {"mimeType": exchange.image.mime, "data": exchange.image_base64}
+            parts.insert(0, {"inlineData": image})
+        contents: list[dict[str, Any]] = [{"role": "user", "parts": parts}]
         contents += [
             {"role": "model" if role == "assistant" else "user", "parts": [{"text": text}]}
             for role, text in exchange.followups()
@@ -48,7 +39,7 @@ class GeminiProvider(VisionProvider):
                 "contents": contents,
                 "generationConfig": {
                     "responseMimeType": "application/json",
-                    "responseJsonSchema": ACTION_SCHEMA,
+                    "responseJsonSchema": exchange.schema,
                 },
             },
         )
@@ -69,10 +60,10 @@ class GeminiProvider(VisionProvider):
         if reason in ("SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"):
             raise ProviderError(f"Gemini declined this request ({reason}).")
         content = candidate.get("content")
-        parts = content.get("parts") if isinstance(content, dict) else None
+        replies = content.get("parts") if isinstance(content, dict) else None
         return "".join(
             p["text"]
-            for p in parts or []
+            for p in replies or []
             if isinstance(p, dict) and isinstance(p.get("text"), str) and not p.get("thought")
         )
 

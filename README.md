@@ -27,11 +27,28 @@ Tell it what you want in plain words. GlidePilot looks at your screen, works out
 
    This creates desktop and Start Menu shortcuts. For optional local vision, install Ollama and pass `-Model qwen2.5vl` to the installer to download the model.
 
-3. Double-click **GlidePilot** and try `Chrome kholo` in the text field. No key, cloud model or Ollama installation is needed for local commands. **Local commands execute immediately in both modes**, including typing into the previously focused app, closing windows and locking the screen. Guide and Act apply to AI tasks only.
+3. Double-click **GlidePilot** and try `Chrome kholo` in the text field. No key, cloud model or Ollama installation is needed for local commands. **Local commands execute immediately in both modes**, including typing into the previously focused app, closing windows and locking the screen. Guide and Act apply to AI tasks only. The widget starts as a small orb in the corner. Click it, rest the pointer on it or press Ctrl+Alt+M to open the command pill.
 
-4. Choose **Language** on the pill, click the mic or press **Ctrl+Alt+M**, wait for **Listening**, speak once and pause. Auto detects the language. For short phrases choose English, Urdu, Hindi, Arabic, Spanish, French, Chinese, German, Turkish, Brazilian Portuguese or Russian. The installer includes local Whisper recognition. First use downloads its base model. Allow Windows microphone access. A desktop-only installation without the voice extra uses installed Windows speech recognizers, with Auto following the system default.
+4. Choose **Language** under the gear, click the orb on the open pill or press **Ctrl+Alt+M**, wait for **Listening**, speak once and pause. Auto detects the language. For short phrases choose English, Urdu, Hindi, Arabic, Spanish, French, Chinese, German, Turkish, Brazilian Portuguese or Russian. The installer includes local Whisper recognition. First use downloads its base model. Allow Windows microphone access. A desktop-only installation without the voice extra uses installed Windows speech recognizers, with Auto following the system default.
 
-5. For multi-step tasks choose a preset under **Settings**. Save a key once or leave the key field blank to reuse one. Windows protects saved keys with DPAPI. Environment overrides take priority. Cloud vision providers receive tasks, replies and screenshots. **Guide** starts selected. Choose **Act** to permit AI input. Review prompts and use **STOP** or double Escape to interrupt AI runs.
+5. For multi-step tasks choose a preset under the gear. Save a key once or leave the key field blank to reuse one. Windows protects saved keys with DPAPI. Environment overrides take priority. Cloud providers receive tasks, replies, screenshots and the output of commands. **Act** starts selected and works on your computer at once. Click it to switch to **Guide**, which only shows you each step. Review prompts and use **Stop** or double Escape to interrupt AI runs.
+
+### The hybrid operator
+
+In Act mode the widget does not only click. For each step the model picks the most direct way:
+
+| Way | Used for |
+|---|---|
+| `shell` (PowerShell on Windows, bash elsewhere) | Opening apps, files and folders, system settings |
+| `python` (a temporary script, removed afterwards) | Excel, CSV, PDF, web pages, batch work |
+| `mouse`, `type`, `hotkey`, `scroll` | Things inside an app that no command can do |
+
+- **It recovers.** Errors, exit codes and timeouts go back to the model, which then tries another way. A task ends after 15 steps at the latest.
+- **It remembers the session.** Follow-ups such as `ab isko Excel bana kar desktop pe save kar do` or `now rename that file` refer to what was just done. The memory is gone when you close the widget.
+- **It speaks.** Windows and macOS say each step aloud. Turn this off under the gear or with `GLIDEPILOT_TTS=0`. Linux stays silent.
+- **It asks first.** Commands and scripts that look like they delete, send, pay, install, shut down or change security are shown to you in full and wait for **Approve**. See [Safety](#safety).
+
+Commands run with your own user rights. Scripts can use the Python packages installed next to GlidePilot, such as `openpyxl` if you add it.
 
 ### Local commands and timing
 
@@ -47,11 +64,11 @@ The sub-200 ms target covers matching and dispatch after transcription. Speech r
 | Gemini | Get a [Google AI Studio key](https://aistudio.google.com/apikey) on the [free tier](https://ai.google.dev/gemini-api/docs/pricing). Uses `gemini-3.8-flash`. |
 | Groq | Get a [Groq key](https://console.groq.com/keys) on the [free plan](https://console.groq.com/docs/rate-limits). Uses `qwen/qwen3.8-27b`. |
 | OpenRouter | Create a [key](https://openrouter.ai/keys) and keep [`google/gemma-4-31b-it:free`](https://openrouter.ai/google/gemma-4-31b-it%3Afree) for free vision. |
-| DeepSeek | [Paid API](https://api-docs.deepseek.com/quick_start/pricing/) using `deepseek-flash`. The widget sends only the task and displays a plan for you to follow. |
+| DeepSeek | [Paid API](https://api-docs.deepseek.com/quick_start/pricing/) using `deepseek-flash`. It reads no screenshots, so it works through commands and scripts in Act mode and writes a plan in Guide mode. |
 
 For zero API cost, keep cloud billing disabled and stay within free quotas, or choose Ollama. Availability, limits and response times vary. A cloud step can take longer than two seconds. You can edit the model ID in Settings. Check [Google retirements](https://ai.google.dev/gemini-api/docs/deprecations) and [Groq retirements](https://console.groq.com/docs/deprecations) before reusing an older Flash or Scout ID.
 
-Drag the name to reposition the widget. The minus button collapses it while idle. Click the orb to restore. The shortcut uses windowless Python. You can also launch with `scripts/GlidePilot.vbs`, `scripts/start-glidepilot.bat` or `glidepilot widget`. The browser remote remains available through `glidepilot serve`.
+Drag the orb or the pill to move it. The pill closes by itself when unused, or with Esc or a right-click on its orb. **Quit** is under the gear. The shortcut uses windowless Python. You can also launch with `scripts/GlidePilot.vbs`, `scripts/start-glidepilot.bat` or `glidepilot widget`. The browser remote remains available through `glidepilot serve`.
 
 For CLI commands in this PowerShell session, activate the installed tools by adding their directory to PATH:
 
@@ -171,10 +188,13 @@ A stop takes effect between keystrokes, during drags, and while the model is sti
 | Paying | Buy, Checkout, Subscribe, typing a card number |
 | Signing in | Password and code fields, Sign in, Authorize |
 | Commands | Anything typed in a terminal, Win+R, `rm`, `del`, `sudo`, Install, Run as administrator |
+| Widget commands and scripts | `rm`, `Remove-Item`, `format`, `diskpart`, `reg delete`, `shutdown`, `bcdedit`, `shutil.rmtree`, `os.remove`, uploads, mail, checkout pages, saved passwords |
 
 Unanswered requests count as refused. After you approve, GlidePilot checks that the window and the area around the target are still the same, and drops the step if they changed. Guide mode skips the input controller.
 
 **What this cannot promise.** The policy reads button labels, keys, typed text and the focused window. Labels come from the model, so a badly mislabeled button can slip through, and the word lists are English. Text on a web page may also try to trick the model. Do not leave GlidePilot unattended with accounts or files you cannot afford to lose.
+
+**Commands are checked by pattern, not in a sandbox.** Commands and scripts that match no risky pattern run without asking, and a determined or confused model can write one that slips through. Files can also be overwritten without a question. Keep backups, and use Guide mode when you want to do every step yourself.
 
 **On your network.** The server listens only on your computer unless you use `--lan`. Phones pair with a one-time PIN, and five wrong PINs lock pairing for a minute. A paired phone can see your screen and start tasks until you close GlidePilot. Without a certificate the connection is not encrypted, so use `--lan` only on Wi-Fi you trust.
 
@@ -187,6 +207,9 @@ Optional, in `~/.glidepilot/config.json`. Each can also be an environment variab
 | Setting | Default | Meaning |
 |---|---|---|
 | `max_steps` | 40 | Steps before a run ends |
+| `hybrid_max_steps` | 15 | The same for the widget in Act mode |
+| `command_timeout` | 30 | Seconds before a command or script is ended |
+| `tts` | true | Spoken replies of the widget |
 | `monitor` | 1 | Monitor to use, starting at 1 |
 | `max_image_side` | 1280 | Screenshot size for the model; larger is sharper and slower |
 | `coordinates` | auto | `normalized` or `pixel`, if clicks are consistently off with an unusual model |

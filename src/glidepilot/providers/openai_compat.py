@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from glidepilot.actions import ACTION_SCHEMA, VARIANT_SCHEMA, ActionParseError
+from glidepilot.actions import ActionParseError
 from glidepilot.providers.base import Exchange, ProviderError, Transport, VisionProvider
 
 _FORMAT_PROBLEM = re.compile(
@@ -27,6 +27,7 @@ class OpenAICompatibleProvider(VisionProvider):
         response_format: str = "json_schema",
         key_required: bool = False,
         per_action_schema: bool = False,
+        vision: bool = True,
         timeout: float = 120.0,
         coordinates: str = "auto",
         transport: Transport | None = None,
@@ -42,14 +43,16 @@ class OpenAICompatibleProvider(VisionProvider):
         self.name = name
         self._format = response_format
         self._key_required = key_required
-        self._schema = VARIANT_SCHEMA if per_action_schema else ACTION_SCHEMA
+        self._per_action_schema = per_action_schema
+        self.vision = vision
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
 
-    def _response_format(self) -> dict[str, Any]:
+    def _response_format(self, exchange: Exchange) -> dict[str, Any]:
         if self._format == "json_schema":
-            schema = {"name": "desktop_action", "schema": self._schema}
+            shape = exchange.variant_schema if self._per_action_schema else exchange.schema
+            schema = {"name": "desktop_action", "schema": shape}
             return {"response_format": {"type": "json_schema", "json_schema": schema}}
         if self._format == "json_object":
             return {"response_format": {"type": "json_object"}}
@@ -60,27 +63,34 @@ class OpenAICompatibleProvider(VisionProvider):
         body = {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": "Give a concise numbered Windows plan in the user's language, under 100 words. You cannot see or control the computer."},
+                {
+                    "role": "system",
+                    "content": "Give a concise numbered Windows plan in the user's language, under 100 words. You cannot see or control the computer.",
+                },
                 {"role": "user", "content": task},
             ],
         }
         return self._read(self._post("/chat/completions", self._headers(), body))
 
     def complete(self, exchange: Exchange) -> str:
-        url = f"data:{exchange.image.mime};base64,{exchange.image_base64}"
+        content: str | list[dict[str, Any]] = exchange.prompt
+        if exchange.image:
+            url = f"data:{exchange.image.mime};base64,{exchange.image_base64}"
+            content = [
+                {"type": "text", "text": exchange.prompt},
+                {"type": "image_url", "image_url": {"url": url}},
+            ]
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": exchange.system},
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": exchange.prompt},
-                    {"type": "image_url", "image_url": {"url": url}},
-                ],
-            },
+            {"role": "user", "content": content},
         ]
         messages += [{"role": role, "content": text} for role, text in exchange.followups()]
         while True:
-            body = {"model": self.model, "messages": messages, **self._response_format()}
+            body = {
+                "model": self.model,
+                "messages": messages,
+                **self._response_format(exchange),
+            }
             try:
                 data = self._post("/chat/completions", self._headers(), body)
                 break

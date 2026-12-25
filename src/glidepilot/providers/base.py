@@ -13,17 +13,25 @@ import urllib.parse
 import urllib.request
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from dataclasses import dataclass
-from typing import Any, Protocol
+from dataclasses import dataclass, field
+from typing import Any, Protocol, TypeVar
 
 from glidepilot import __version__
-from glidepilot.actions import Action, ActionParseError, parse_action
+from glidepilot.actions import (
+    ACTION_SCHEMA,
+    VARIANT_SCHEMA,
+    Action,
+    ActionParseError,
+    parse_action,
+)
 from glidepilot.geometry import fit_within, snap_to_patch
 from glidepilot.platform.base import EncodedImage
 from glidepilot.prompts import correction_prompt
 
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 MAX_RETRY_DELAY = 60.0
+
+T = TypeVar("T")
 
 
 class ProviderError(RuntimeError):
@@ -136,16 +144,23 @@ def _http_error(error: urllib.error.HTTPError) -> ProviderError:
 
 @dataclass
 class Exchange:
-    """Everything one model call needs. ``corrections`` holds (bad reply, error) pairs."""
+    """Everything one model call needs. ``corrections`` holds (bad reply, error) pairs.
+
+    ``image`` is ``None`` for text-only turns. ``schema`` is one flat object;
+    ``variant_schema`` says the same with one object per action, for servers that turn it
+    into a grammar.
+    """
 
     system: str
     prompt: str
-    image: EncodedImage
+    image: EncodedImage | None
     corrections: list[tuple[str, str]]
+    schema: dict[str, Any] = field(default_factory=lambda: ACTION_SCHEMA)
+    variant_schema: dict[str, Any] = field(default_factory=lambda: VARIANT_SCHEMA)
 
     @property
     def image_base64(self) -> str:
-        return base64.b64encode(self.image.data).decode("ascii")
+        return base64.b64encode(self.image.data).decode("ascii") if self.image else ""
 
     def followups(self) -> list[tuple[str, str]]:
         """Alternating ("assistant" | "user", text) turns after the first user message."""
@@ -159,6 +174,7 @@ class Exchange:
 class VisionProvider(ABC):
     name = ""
     default_coordinates = "normalized"
+    vision = True  # False for models that only read text
 
     def __init__(
         self,
@@ -212,13 +228,34 @@ class VisionProvider(ABC):
         max_retries: int = 3,
     ) -> Action:
         """Ask for one action, retrying network trouble and malformed replies."""
-        exchange = Exchange(system, prompt, image, [])
         pixel_size = (image.width, image.height) if self.coordinates == "pixel" else None
+        return self.ask(
+            Exchange(system, prompt, image, []),
+            lambda reply: parse_action(reply, pixel_size),
+            sleep=sleep,
+            max_corrections=max_corrections,
+            max_retries=max_retries,
+        )
+
+    def ask(
+        self,
+        exchange: Exchange,
+        parse: Callable[[str], T],
+        *,
+        sleep: Callable[[float], None] = time.sleep,
+        max_corrections: int = 2,
+        max_retries: int = 3,
+    ) -> T:
+        """Complete ``exchange`` and parse the reply.
+
+        ``parse`` raises ``ActionParseError`` for a malformed reply. The model then sees
+        the message and gets another try.
+        """
         while True:
             reply = ""
             try:
                 reply = self._complete_with_retry(exchange, sleep, max_retries)
-                return parse_action(reply, pixel_size)
+                return parse(reply)
             except ActionParseError as error:
                 if len(exchange.corrections) >= max_corrections:
                     raise ProviderError(

@@ -230,6 +230,8 @@ class Win32Test(unittest.TestCase):
         probe = win32.Win32Probe(self.user32)
         self.assertEqual(probe.cursor(), (-5, 9))
         self.assertTrue(probe.escape_down())
+        self.user32.GetAsyncKeyState = lambda key: 1
+        self.assertTrue(probe.escape_down())
 
     def test_windows(self):
         kernel32 = FakeKernel32()

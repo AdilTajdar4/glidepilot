@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from glidepilot.actions import VARIANT_SCHEMA, ActionParseError
+from glidepilot.actions import ActionParseError
 from glidepilot.providers.base import Exchange, ProviderError, VisionProvider
 
 
@@ -17,8 +17,10 @@ class OllamaProvider(VisionProvider):
     def complete(self, exchange: Exchange) -> str:
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": exchange.system},
-            {"role": "user", "content": exchange.prompt, "images": [exchange.image_base64]},
+            {"role": "user", "content": exchange.prompt},
         ]
+        if exchange.image:
+            messages[1]["images"] = [exchange.image_base64]
         messages += [{"role": role, "content": text} for role, text in exchange.followups()]
         data = self._post(
             "/api/chat",
@@ -27,7 +29,7 @@ class OllamaProvider(VisionProvider):
                 "model": self.model,
                 "messages": messages,
                 "stream": False,
-                "format": VARIANT_SCHEMA,
+                "format": exchange.variant_schema,
                 "think": False,  # long reasoning makes each step take minutes on a CPU
                 "keep_alive": "15m",
                 # The default context can be too small for a screenshot plus instructions,

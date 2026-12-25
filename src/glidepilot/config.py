@@ -25,6 +25,9 @@ class Config:
     coordinates: str = "auto"  # auto, normalized or pixel
     effort: str = ""  # Anthropic only: low, medium, high, xhigh or max
     max_steps: int = 40
+    hybrid_max_steps: int = 15  # the corner widget's operator, which can also run commands
+    command_timeout: float = 30.0
+    tts: bool = True
     approval_timeout: float = 600.0
     start_delay: float = 1.5
     settle_delay: float = 0.7
@@ -36,6 +39,14 @@ class Config:
     def validate(self) -> None:
         checks = (
             (1 <= self.max_steps <= 500, "max_steps must be between 1 and 500"),
+            (
+                1 <= self.hybrid_max_steps <= 500,
+                "hybrid_max_steps must be between 1 and 500",
+            ),
+            (
+                1 <= self.command_timeout <= 3600,
+                "command_timeout must be between 1 and 3600 seconds",
+            ),
             (320 <= self.max_image_side <= 4096, "max_image_side must be between 320 and 4096"),
             (self.monitor >= 1, "monitor starts at 1"),
             (5 <= self.timeout <= 3600, "timeout must be between 5 and 3600 seconds"),
@@ -72,6 +83,8 @@ def _coerce(name: str, value: Any, default: Any) -> Any:
         if isinstance(default, bool):
             if isinstance(value, bool):
                 return value
+            if name == "tts" and str(value).strip().lower() in ("on", "off", "yes", "no"):
+                return str(value).strip().lower() in ("on", "yes")
             return {"1": True, "true": True, "0": False, "false": False}[str(value).lower()]
         if isinstance(default, int) and not isinstance(value, bool):
             if isinstance(value, float) and not value.is_integer():

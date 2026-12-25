@@ -31,6 +31,7 @@ class Preset:
     key_env: str = ""
     key_required: bool = True
     response_format: str = "json_schema"
+    vision: bool = True
 
 
 # Model names were checked against each provider's documentation in December 2026.
@@ -53,7 +54,7 @@ PRESETS = {
         Preset("openai", "https://api.openai.com/v1", "gpt-6.1-terra", "Pay per use",
                "OPENAI_API_KEY"),
         Preset("deepseek", "https://api.deepseek.com/v1", "deepseek-flash", "Pay per use",
-               "DEEPSEEK_API_KEY", response_format="json_object"),
+               "DEEPSEEK_API_KEY", response_format="json_object", vision=False),
         Preset("anthropic", "https://api.anthropic.com", "claude-opus-5-6", "Pay per use",
                "ANTHROPIC_API_KEY"),
         Preset("custom", "", "", "Any OpenAI-compatible server", "GLIDEPILOT_API_KEY",
@@ -102,6 +103,6 @@ def create_provider(config: Config, transport: Transport | None = None) -> Visio
     return OpenAICompatibleProvider(
         model, base_url, key, name=preset.name, response_format=preset.response_format,
         key_required=preset.key_required,
-        per_action_schema=preset.name in ("lmstudio", "vllm"),
+        per_action_schema=preset.name in ("lmstudio", "vllm"), vision=preset.vision,
         timeout=config.timeout, coordinates=config.coordinates, transport=transport,
     )  # fmt: skip

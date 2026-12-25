@@ -139,10 +139,17 @@ class _Pending:
 class RunManager:
     """Owns the single active run and is its ``Channel`` to every connected browser."""
 
-    def __init__(self, desktop: Desktop, provider: VisionProvider, config: Config) -> None:
+    def __init__(
+        self,
+        desktop: Desktop,
+        provider: VisionProvider,
+        config: Config,
+        agent: Callable[..., Agent] = Agent,
+    ) -> None:
         self._desktop = desktop
         self._provider = provider
         self._config = config
+        self._agent = agent  # called with the same arguments as ``Agent``
         self._changed = threading.Condition()
         self._version = 0
         self._thread: threading.Thread | None = None
@@ -173,7 +180,7 @@ class RunManager:
             self._stop, self._running = stop, True
             self._phase, self._task, self._mode = "starting", task, mode
             self._steps, self._result, self._pending = [], None, None
-            agent = Agent(self._desktop, self._provider, self, self._config, stop, audit)
+            agent = self._agent(self._desktop, self._provider, self, self._config, stop, audit)
             self._thread = threading.Thread(
                 target=self._work,
                 args=(agent, audit, task, mode),

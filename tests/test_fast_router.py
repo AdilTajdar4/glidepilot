@@ -189,7 +189,7 @@ class RouterTests(unittest.TestCase):
         ):
             start = time.perf_counter()
             c.submit("play Jazz on YouTube")
-            self.assertLess(time.perf_counter() - start, 0.2)
+            self.assertLess(time.perf_counter() - start, 0.1)
             self.assertIn("YouTube", c.status)
             c.stop()
             gate.set()
@@ -262,6 +262,7 @@ class RouterTests(unittest.TestCase):
             patch.object(corner_app, "create_provider") as factory,
         ):
             c = corner_app.Controller()
+            c.mode = corner_app.GUIDE  # Act is the default and runs the hybrid operator
             factory.return_value.plan.return_value = "First, open Settings."
             c.submit("Explain how to change my theme")
             deadline = time.monotonic() + 2

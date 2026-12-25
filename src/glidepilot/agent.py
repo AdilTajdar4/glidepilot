@@ -6,7 +6,7 @@ import threading
 from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
 from glidepilot import prompts
 from glidepilot.actions import KEYBOARD_ACTIONS, POINTER_ACTIONS, Action
@@ -24,6 +24,12 @@ from glidepilot.safety import (
     StopController,
     TakeoverMonitor,
 )
+
+if TYPE_CHECKING:
+    from glidepilot.hybrid_operator import SessionMemory
+    from glidepilot.tts import Speaker
+
+T = TypeVar("T")
 
 ACT, GUIDE = "act", "guide"
 MODES = (ACT, GUIDE)
@@ -217,10 +223,10 @@ class Agent:
             lambda: self.provider.next_action(system, prompt, image, sleep=self.stop.sleep)
         )
 
-    def _abortable(self, call: Callable[[], Action]) -> Action:
+    def _abortable(self, call: Callable[[], T]) -> T:
         """Run a blocking model call that Stop can abandon at once."""
         finished = threading.Event()
-        outcome: list[Action | BaseException] = []
+        outcome: list[T | BaseException] = []
 
         def work() -> None:
             try:
@@ -299,7 +305,7 @@ class Agent:
         self._note(f"The owner was shown: {step.description}, and says it is done.")
 
     def _approved(
-        self, step: Step, action: Action, frame: Frame, window: WindowInfo | None
+        self, step: Step, action: Action, frame: Frame | None, window: WindowInfo | None
     ) -> bool:
         self._log("approval_requested", step=self._step, categories=list(step.categories))
         with self._hands_off():
@@ -323,16 +329,23 @@ class Agent:
         return True
 
     def _changed_since(
-        self, action: Action, frame: Frame, window: WindowInfo | None
+        self, action: Action, frame: Frame | None, window: WindowInfo | None
     ) -> str | None:
         """Approval can take minutes. Make sure it still applies to what is on screen."""
+        if action.type in ("shell", "python"):
+            return None  # no focused window or screen target to restore
         current = self.desktop.windows.foreground()
         focused = (
             window is None or window.same_as(current) or self.desktop.windows.activate(window)
         )
         if action.type in KEYBOARD_ACTIONS and not focused:
             return "Another window has the focus now."
-        if action.type in POINTER_ACTIONS and action.x is not None and action.y is not None:
+        if (
+            frame
+            and action.type in POINTER_ACTIONS
+            and action.x is not None
+            and action.y is not None
+        ):
             self.stop.sleep(0.2)
             now = self.desktop.capture.grab()
             before, after = frame.patch(action.x, action.y), now.patch(action.x, action.y)
@@ -380,6 +393,32 @@ class Agent:
     def _log(self, event: str, **data: Any) -> None:
         self.audit.write(event, data)
         self._emit(event, **data)
+
+
+def run_hybrid_task(
+    task: str,
+    desktop: Desktop,
+    provider: VisionProvider,
+    channel: Channel,
+    config: Config,
+    stop: StopController,
+    audit: AuditLog,
+    *,
+    mode: str = ACT,
+    memory: SessionMemory | None = None,
+    speaker: Speaker | None = None,
+) -> RunResult:
+    """Run one task with commands and scripts as well as the mouse and keyboard.
+
+    Pass the same ``memory`` again to let the next task refer back to this one. Guide mode
+    never executes anything, so there it is the same as ``Agent.run``.
+    """
+    from glidepilot.hybrid_operator import HybridOperator  # it builds on this module
+
+    operator = HybridOperator(
+        desktop, provider, channel, config, stop, audit, memory=memory, speaker=speaker
+    )
+    return operator.run(task, mode)
 
 
 def same_step(a: Action, b: Action) -> bool:
